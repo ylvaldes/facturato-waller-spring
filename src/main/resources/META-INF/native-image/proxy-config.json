@@ -1,0 +1,37 @@
+[
+  {
+    "interfaces": [
+      "org.springframework.web.reactive.function.client.WebClient"
+    ]
+  },
+  {
+    "interfaces": [
+      "org.springframework.web.reactive.function.client.WebClient$Builder"
+    ]
+  },
+  {
+    "interfaces": [
+      "org.springframework.scheduling.annotation.Async"
+    ]
+  },
+  {
+    "interfaces": [
+      "org.springframework.transaction.annotation.Transactional"
+    ]
+  },
+  {
+    "interfaces": [
+      "org.springframework.cache.annotation.Cacheable"
+    ]
+  },
+  {
+    "interfaces": [
+      "org.springframework.validation.annotation.Validated"
+    ]
+  },
+  {
+    "interfaces": [
+      "jakarta.validation.Valid"
+    ]
+  }
+]

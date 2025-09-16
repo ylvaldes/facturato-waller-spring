@@ -1,0 +1,495 @@
+package com.ylvaldes.facturatowaller.strategy.impl;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.ylvaldes.facturatowaller.config.FileStorageProperties;
+import com.ylvaldes.facturatowaller.config.MercadoProperties;
+import com.ylvaldes.facturatowaller.dto.PdfRequestDto;
+import com.ylvaldes.facturatowaller.dto.ProcessingResultDto;
+import com.ylvaldes.facturatowaller.strategy.AbstractMercadoStrategy;
+import lombok.extern.slf4j.Slf4j;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.text.PDFTextStripper;
+import org.springframework.stereotype.Component;
+import org.springframework.web.reactive.function.client.WebClient;
+
+import java.io.File;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * Estrategia de procesamiento para el mercado Disco
+ */
+@Slf4j
+@Component
+public class DiscoMercadoStrategy extends AbstractMercadoStrategy {
+
+    private static final String MERCADO_NAME = "disco";
+    private static final String RUT_DISCO = "210274130017";
+
+    public DiscoMercadoStrategy(WebClient webClient, ObjectMapper objectMapper,
+                                MercadoProperties mercadoProperties, FileStorageProperties fileStorageProperties) {
+        super(webClient, objectMapper, mercadoProperties, fileStorageProperties);
+    }
+    
+    @Override
+    public String getMercadoName() {
+        return MERCADO_NAME;
+    }
+    
+    @Override
+    public boolean canProcess(String rut) {
+        return RUT_DISCO.equals(rut);
+    }
+    
+    @Override
+    public ProcessingResultDto processPdf(String pdfFilePath, PdfRequestDto request) {
+        log.info("Procesando PDF de {}: {}",MERCADO_NAME, pdfFilePath);
+        
+        try {
+            // Extraer texto del PDF
+            String pdfText = extractTextFromPdf(pdfFilePath);
+            if (pdfText == null || pdfText.trim().isEmpty()) {
+                return createErrorResult(request, "No se pudo extraer texto del PDF");
+            }
+            
+            // Procesar el texto y extraer productos
+            List<ProcessingResultDto.ProductoDto> productos = extractProductos(pdfText);
+            
+            // Generar archivo Excel
+            String excelFileName = generateExcel(productos, request);
+            
+            return ProcessingResultDto.builder()
+                .mercado(getMercadoName())
+                .rut(request.getRut())
+                .serie(request.getSerie())
+                .numero(request.getNumero())
+                .total(request.getTotal())
+                .pdfFileName(new File(pdfFilePath).getName())
+                .excelFileName(excelFileName)
+                .success(true)
+                .processedAt(LocalDateTime.now())
+                .productos(productos)
+                .build();
+                
+        } catch (Exception e) {
+            log.error("Error al procesar PDF de {}: {}",MERCADO_NAME, e.getMessage(), e);
+            return createErrorResult(request, "Error al procesar PDF: " + e.getMessage());
+        }
+    }
+    
+    /**
+     * Extrae texto del PDF usando PDFBox
+     */
+    private String extractTextFromPdf(String pdfFilePath) {
+        try (PDDocument document = org.apache.pdfbox.Loader.loadPDF(new File(pdfFilePath))) {
+            PDFTextStripper stripper = new PDFTextStripper();
+            return stripper.getText(document);
+        } catch (Exception e) {
+            log.error("Error al extraer texto del PDF: {}", e.getMessage(), e);
+            return null;
+        }
+    }
+    
+    /**
+     * Extrae productos del texto del PDF usando la lógica original de Disco
+     */
+    private List<ProcessingResultDto.ProductoDto> extractProductos(String pdfText) {
+        List<ProcessingResultDto.ProductoDto> productos = new ArrayList<>();
+
+        // Dividir el texto en líneas como en la implementación original
+        List<String> lineasPDF = Arrays.asList(pdfText.split("\r\n|\n|\r"));
+
+        // Extraer información general del PDF (como en la implementación original)
+        String rutPDF = lineasPDF.size() > 1 ? lineasPDF.get(1) : "";
+        String eTicketPDF = lineasPDF.size() > 1 ? lineasPDF.get(2).split(" ")[1] : "";
+        String seriePDF = lineasPDF.size() > 1 ? lineasPDF.get(0).trim() : "";
+        String monedaPDF = lineasPDF.size() > 7 ? lineasPDF.get(13).split(" ")[1] : "UYU";
+        String direccionPDF = lineasPDF.size() > 16 ? lineasPDF.get(9)+", "+lineasPDF.get(10) : "Uruguay";
+
+        // Extraer fecha del boleto (línea específica como en el original)
+        String fechaBoleto = extractFechaBoleto(lineasPDF);
+
+        // Extraer código de seguridad
+        String codigoSeguridadPDF = extractCodigoSeguridad(lineasPDF);
+
+        // Extraer total a pagar del PDF
+        Double totalPagarPDF = extractTotalPagar(lineasPDF);
+
+        // Extraer descuento Ley 19.210 si existe
+        Double descuentoLey19210 = extractDescuentoLey19210(lineasPDF);
+
+        // Buscar secciones específicas como en la implementación original
+        int posInicio = buscarString("MONTOCANTIDAD", lineasPDF);
+        int posFin = buscarString("TOTALES", lineasPDF);
+
+        if (posInicio == -1 || posFin == -1) {
+            log.warn("No se encontraron las secciones 'MONTOCANTIDAD' y 'TOTALES' en el PDF de {}", MERCADO_NAME);
+            return productos;
+        }
+
+        log.info("Procesando productos de {} desde línea {} hasta {}",MERCADO_NAME, posInicio + 1, posFin);
+
+        // Procesar las líneas de productos (entre MontoCantidad y TOTALES)
+        List<String> lineasProductos = lineasPDF.subList(posInicio + 1, posFin);
+
+        // Crear datos extra como en la implementación original
+        String datosExtra = String.format("RUT: %s, eTicket: %s, Serie: %s, CodSeg: %s, Total: %.2f",
+                rutPDF, eTicketPDF, seriePDF, codigoSeguridadPDF, totalPagarPDF);
+
+        for (String lineaProducto : lineasProductos) {
+            if (lineaProducto.trim().isEmpty()) continue;
+
+            try {
+                ProcessingResultDto.ProductoDto producto = procesarLineaProducto(lineaProducto,
+                        monedaPDF, direccionPDF, fechaBoleto, datosExtra, descuentoLey19210,
+                        eTicketPDF, seriePDF, codigoSeguridadPDF, totalPagarPDF);
+                if (producto != null) {
+                    productos.add(producto);
+                    log.debug("Producto extraído de {}: {}",MERCADO_NAME, producto);
+                }
+            } catch (Exception e) {
+                log.warn("Error al procesar línea de producto de {}: {} - {}",MERCADO_NAME, lineaProducto, e.getMessage());
+            }
+        }
+
+        log.info("Extraídos {} productos del PDF de {}",MERCADO_NAME, productos.size());
+        return productos;
+    }
+
+    /**
+     * Busca un string en la lista de líneas (replica UtilesString.buscarString)
+     */
+    private int buscarString(String searchString, List<String> lineas) {
+        for (int i = 0; i < lineas.size(); i++) {
+            if (lineas.get(i).contains(searchString)) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /**
+     * Procesa una línea de producto usando la lógica original de Disco
+     */
+    private ProcessingResultDto.ProductoDto procesarLineaProducto(String lineaProducto, String moneda,
+            String direccion, String fechaBoleto, String datosExtra, Double descuentoLey19210,
+            String eTicket, String serie, String codigoSeguridad, Double totalPagarPDF) {
+        try {
+            log.debug("Procesando línea: {}", lineaProducto);
+
+            // Dividir por espacios como en la implementación original
+            String[] partes = lineaProducto.split(" ");
+            if (partes.length < 3) return null;
+
+            // 1. Precio original
+            String precioOriginalStr = "";
+            Pattern patternPrecio = Pattern.compile("([0-9]{1,3})*(\\.)*[0-9]{1,3}(\\,[0-9]{2})", Pattern.CASE_INSENSITIVE);
+            Matcher matcherPrecio = patternPrecio.matcher(lineaProducto);
+            if (matcherPrecio.find()) {
+                precioOriginalStr = matcherPrecio.group(0);
+                precioOriginalStr = precioOriginalStr.replace(".", "").replace(",", ".");
+            }
+
+            String valor = partes[partes.length - 4];
+            String precioTotalStr =  valor.substring(0, valor.length() - 1);
+
+            // 2. Cantidad
+            Pattern patternCant = Pattern.compile("\\d{1,3}(?:,\\d{3})+");
+            Matcher matcherCant = patternCant.matcher(lineaProducto);
+            String cantidadStr = "";
+            if (matcherCant.find()) {
+                cantidadStr = matcherCant.group();
+            }
+
+            // Extraer precio con descuento (último elemento)
+            String precioDescuentoStr = "";
+            Matcher matcherDescuento = patternPrecio.matcher(partes[partes.length - 1]);
+            if (matcherDescuento.find()) {
+                precioDescuentoStr = matcherDescuento.group(0);
+                precioDescuentoStr = precioDescuentoStr.replace(".", "").replace(",", ".");
+            }
+
+            // 3. Descripción (entre precio y cantidad)
+            int idxPrecio = lineaProducto.indexOf(precioOriginalStr) + precioOriginalStr.length();
+            int idxCant = lineaProducto.indexOf(cantidadStr);
+            String descripcion = lineaProducto.substring(idxPrecio, idxCant).trim();
+
+            // Limpieza: sacar posibles % y dígitos residuales
+            descripcion = descripcion.replaceAll("\\d+%?", "").trim();
+
+            // Validar que tenemos los datos mínimos
+            if (cantidadStr.isEmpty() || precioOriginalStr.isEmpty() || descripcion.isEmpty()) {
+                log.debug("Línea no contiene datos válidos de producto: {}", lineaProducto);
+                return null;
+            }
+
+            // Convertir a números
+            Double cantidad = Double.parseDouble(cantidadStr.replace(",", "."));
+            Double precioOriginal = precioTotalStr.isEmpty() ? 0.0 : Double.parseDouble(precioTotalStr.replace(",", "."));
+            Double precioDescuento = Double.parseDouble(precioTotalStr.replace(",", "."));
+
+            // Calcular precio unitario
+            Double precioUnitario = cantidad > 0 ? precioOriginal / cantidad : precioOriginal;
+
+            // Determinar unidad de medida
+            String unidadMedida = (cantidad % 1 == 0) ? "U" : "Kg";
+
+            // Calcular descuento por envases (diferencia entre precio original y con descuento)
+            Double descuentoEnvases = precioOriginal - precioDescuento;
+
+            // Crear descripción completa como en la implementación original
+            String descripcionCompleta = crearDescripcionCompleta(descripcion, cantidad, precioUnitario,
+                    precioDescuento, descuentoEnvases, unidadMedida, datosExtra);
+
+            return ProcessingResultDto.ProductoDto.builder()
+                .codigo(generateProductCode(descripcion))
+                .descripcion(descripcion)
+                .descripcionCompleta(descripcionCompleta)
+                .cantidad(cantidad.intValue())
+                .precioUnitario(precioUnitario)
+                .precioTotal(precioOriginal) // En Disco, el precio final es el precio con descuento
+                .categoria(determineCategory(descripcion))
+                // Campos para Excel original
+                .moneda(moneda)
+                .beneficiario("FAMILIA")
+                .direccion(direccion)
+                .fecha(fechaBoleto) // Fecha del boleto, no fecha actual
+                .importe(precioDescuento * -1) // Negativo como en la implementación original
+                // Campos adicionales extraídos
+                .unidadMedida(unidadMedida)
+                .precioSinDescuento(precioOriginal)
+                .descuentoEnvases(descuentoEnvases > 0 ? descuentoEnvases : null)
+                .descuentoLey19210(descuentoLey19210)
+                .datosExtra(datosExtra)
+                .mercado(MERCADO_NAME.toUpperCase())
+                .eTicket(eTicket)
+                .serie(serie)
+                .codigoSeguridad(codigoSeguridad)
+                .totalPagarPDF(totalPagarPDF)
+                .build();
+
+        } catch (Exception e) {
+            log.warn("Error al procesar línea de producto de {}: {} - {}",MERCADO_NAME, lineaProducto, e.getMessage());
+            return null;
+        }
+    }
+
+    /**
+     * Parsea precio desde string
+     */
+    private Double parsePrice(String priceStr) {
+        if (priceStr == null) return 0.0;
+        return Double.parseDouble(priceStr.replace(",", ""));
+    }
+    
+    /**
+     * Determina la categoría del producto basado en la descripción
+     * Usa las mismas categorías que la implementación original de Disco
+     */
+    private String determineCategory(String descripcion) {
+        if (descripcion == null) return "Aceite"; // Categoría por defecto como en el original
+
+        String desc = descripcion.toUpperCase();
+
+        // Categorías basadas en la implementación original de Disco
+        if (desc.contains("ACEITE")) {
+            return "Aceite";
+        } else if (desc.contains("AGUA")) {
+            return "Agua";
+        } else if (desc.contains("ARROZ")) {
+            return "Arroz";
+        } else if (desc.contains("AZUCAR") || desc.contains("AZÚCAR")) {
+            return "Azucar";
+        } else if (desc.contains("BOLSA")) {
+            return "Bolsa";
+        } else if (desc.contains("CAFE") || desc.contains("CAFÉ")) {
+            return "Cafe";
+        } else if (desc.contains("CHORIZO")) {
+            return "Chorizo";
+        } else if (desc.contains("DULCE")) {
+            return "Dulces";
+        } else if (desc.contains("FIAMBRE")) {
+            return "Fiambre";
+        } else if (desc.contains("HAMBURGUESA")) {
+            return "Hamburguesas";
+        } else if (desc.contains("HARINA")) {
+            return "Harina";
+        } else if (desc.contains("HUEVO")) {
+            return "Huevos";
+        } else if (desc.contains("JUGO")) {
+            return "Jugos";
+        } else if (desc.contains("PIZZA")) {
+            return "Pizza";
+        } else if (desc.contains("QUESO")) {
+            return "Quesos";
+        } else if (desc.contains("SAL")) {
+            return "Sal";
+        } else if (desc.contains("VINAGRE")) {
+            return "Vinagre";
+        } else {
+            return "Aceite"; // Categoría por defecto como en el original
+        }
+    }
+
+    /**
+     * Genera código de producto basado en la descripción
+     * Usa la misma lógica que la implementación original de Disco
+     */
+    private String generateProductCode(String descripcion) {
+        if (descripcion == null || descripcion.isEmpty()) return MERCADO_NAME.toUpperCase()+"_UNKNOWN";
+
+        // Limpiar la descripción y tomar las primeras palabras
+        String cleanDesc = descripcion.replaceAll("[^a-zA-Z0-9\\s]", "").trim();
+        String[] words = cleanDesc.split("\\s+");
+
+        StringBuilder code = new StringBuilder(MERCADO_NAME.toUpperCase()+"_");
+
+        // Tomar hasta 3 palabras para el código
+        int wordCount = 0;
+        for (String word : words) {
+            if (word.length() > 0 && wordCount < 3) {
+                if (word.length() >= 3) {
+                    code.append(word.substring(0, 3));
+                } else {
+                    code.append(word);
+                }
+                wordCount++;
+            }
+        }
+
+        return code.toString().toUpperCase();
+    }
+
+    /**
+     * Extrae la fecha del boleto del PDF (como en la implementación original)
+     */
+    private String extractFechaBoleto(List<String> lineasPDF) {
+        try {
+            int postFechaHora = buscarString("No.Ticket", lineasPDF);
+            if (postFechaHora == -1) return LocalDateTime.now().format(DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss"));
+
+            if (lineasPDF.size() > postFechaHora + 2 && lineasPDF.get(postFechaHora + 2).contains("Hoja")) {
+                postFechaHora = postFechaHora + 20;
+            }
+
+            if (lineasPDF.size() > postFechaHora + 1) {
+                String lineaFecha = lineasPDF.get(postFechaHora + 1);
+                String[] partesFecha = lineaFecha.split("   ");
+
+                if (partesFecha.length > 2) {
+                    return partesFecha[2].trim();
+                } else if (partesFecha.length > 1) {
+                    return partesFecha[1].trim();
+                }
+            }
+        } catch (Exception e) {
+            log.warn("Error al extraer fecha del boleto: {}", e.getMessage());
+        }
+
+        return LocalDateTime.now().format(DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss"));
+    }
+
+    /**
+     * Extrae el código de seguridad del PDF
+     */
+    private String extractCodigoSeguridad(List<String> lineasPDF) {
+        try {
+            int postCodSeg = buscarString("Cod. de Seguridad:", lineasPDF);
+            if (postCodSeg == -1) {
+                postCodSeg = buscarString("Código de Seguridad", lineasPDF);
+                if (postCodSeg != -1) {
+                    return lineasPDF.get(postCodSeg).trim().split("Código")[0].trim();
+                }
+            } else {
+                return lineasPDF.get(postCodSeg).trim().split(":")[1].trim();
+            }
+        } catch (Exception e) {
+            log.warn("Error al extraer código de seguridad: {}", e.getMessage());
+        }
+        return "";
+    }
+
+    /**
+     * Extrae el total a pagar del PDF
+     */
+    private Double extractTotalPagar(List<String> lineasPDF) {
+        try {
+            int posTotal = buscarString("Pago total", lineasPDF);
+            if (posTotal != -1) {
+                String totalStr = lineasPDF.get(posTotal).substring(13).trim();
+                totalStr = totalStr.substring(1, totalStr.length()).trim();
+                return Double.valueOf(totalStr);
+            }
+        } catch (Exception e) {
+            log.warn("Error al extraer total a pagar: {}", e.getMessage());
+        }
+        return 0.0;
+    }
+
+    /**
+     * Extrae el descuento por Ley 19.210 si existe
+     */
+    private Double extractDescuentoLey19210(List<String> lineasPDF) {
+        try {
+            int postLey19 = buscarString("Desc. Ley   19210", lineasPDF);
+            if (postLey19 == -1) {
+                postLey19 = buscarString("Desc. Ley  19210", lineasPDF);
+            }
+
+            if (postLey19 > 0) {
+                String lineaLey = lineasPDF.get(postLey19).substring(29).trim();
+                int posPeso = lineaLey.indexOf("$");
+                if (posPeso != -1) {
+                    String descuentoStr = lineaLey.substring(posPeso + 1).trim();
+                    return Double.valueOf(descuentoStr) * -1; // Negativo como en el original
+                }
+            }
+        } catch (Exception e) {
+            log.warn("Error al extraer descuento Ley 19.210: {}", e.getMessage());
+        }
+        return null;
+    }
+
+    /**
+     * Crea descripción completa como en la implementación original
+     */
+    private String crearDescripcionCompleta(String descripcion, Double cantidad, Double precioUnitario,
+            Double precioDescuento, Double descuentoEnvases, String unidadMedida, String datosExtra) {
+
+        StringBuilder descripcionCompleta = new StringBuilder();
+        descripcionCompleta.append(MERCADO_NAME.toUpperCase()+" - Compra ");
+        descripcionCompleta.append(cantidad);
+        descripcionCompleta.append(" ").append(unidadMedida).append(" ");
+        descripcionCompleta.append(descripcion);
+        descripcionCompleta.append(" precio U ").append(String.format("%.2f", precioUnitario));
+        descripcionCompleta.append(" precio Total ").append(String.format("%.2f", precioDescuento));
+
+        if (descuentoEnvases > 0) {
+            descripcionCompleta.append(" Descuento de ").append(String.format("%.2f", descuentoEnvases));
+        }
+
+        descripcionCompleta.append(" - ").append(datosExtra);
+
+        return descripcionCompleta.toString();
+    }
+
+    /**
+     * Crea un resultado de error
+     */
+    private ProcessingResultDto createErrorResult(PdfRequestDto request, String errorMessage) {
+        return ProcessingResultDto.builder()
+            .mercado(getMercadoName())
+            .rut(request.getRut())
+            .serie(request.getSerie())
+            .numero(request.getNumero())
+            .success(false)
+            .errorMessage(errorMessage)
+            .processedAt(LocalDateTime.now())
+            .build();
+    }
+}

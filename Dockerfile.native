@@ -1,0 +1,101 @@
+# Multi-stage Dockerfile para compilación nativa con Java 24 y GraalVM
+# Autor: YasmaniLedesmaValdez
+
+# Etapa 1: Compilación nativa
+FROM ghcr.io/graalvm/graalvm-community:24 AS builder
+
+# Instalar herramientas necesarias
+RUN microdnf install -y findutils
+
+# Instalar Maven
+RUN curl -fsSL https://archive.apache.org/dist/maven/maven-3/3.9.6/binaries/apache-maven-3.9.6-bin.tar.gz | tar xzf - -C /opt \
+    && ln -s /opt/apache-maven-3.9.6 /opt/maven \
+    && ln -s /opt/maven/bin/mvn /usr/local/bin/mvn
+
+# Configurar variables de entorno
+ENV MAVEN_HOME=/opt/maven
+ENV PATH=$PATH:$MAVEN_HOME/bin
+
+# Crear directorio de trabajo
+WORKDIR /workspace
+
+# Copiar archivos de configuración de Maven primero (para cache de dependencias)
+COPY pom.xml ./
+COPY mvnw ./
+COPY mvnw.cmd ./
+COPY .mvn .mvn
+
+# Descargar dependencias (se cachea si pom.xml no cambia)
+RUN mvn dependency:go-offline -B
+
+# Copiar código fuente
+COPY src ./src
+
+# Compilar aplicación Java
+RUN mvn clean package -DskipTests -Pnative
+
+# Compilar imagen nativa
+RUN mvn native:compile -Pnative
+
+# Verificar que el ejecutable se creó
+RUN ls -la target/ && \
+    if [ -f target/facturato-waller ]; then \
+        echo "✅ Ejecutable nativo creado exitosamente"; \
+        ls -lh target/facturato-waller; \
+    else \
+        echo "❌ Error: Ejecutable nativo no encontrado"; \
+        exit 1; \
+    fi
+
+# Etapa 2: Imagen de runtime mínima
+FROM registry.access.redhat.com/ubi8/ubi-minimal:latest
+
+# Metadatos
+LABEL maintainer="yasman05@gmail.com"
+LABEL description="FacturatoWaller Spring Boot Native con Java 24"
+LABEL version="1.0.0"
+LABEL java.version="24"
+LABEL graalvm.native="true"
+
+# Instalar dependencias mínimas
+RUN microdnf install -y \
+    ca-certificates \
+    && microdnf clean all \
+    && rm -rf /var/cache/yum
+
+# Crear usuario no-root
+RUN adduser --system --group --no-create-home --shell /bin/false spring
+
+# Crear directorios necesarios
+RUN mkdir -p /app/storage/pdfs /app/storage/excel /app/storage/temp /app/logs \
+    && chown -R spring:spring /app
+
+# Copiar el ejecutable nativo desde la etapa de build
+COPY --from=builder --chown=spring:spring /workspace/target/facturato-waller /app/facturato-waller
+
+# Hacer el ejecutable ejecutable
+RUN chmod +x /app/facturato-waller
+
+# Cambiar al usuario no-root
+USER spring
+
+# Configurar directorio de trabajo
+WORKDIR /app
+
+# Configurar variables de entorno
+ENV SPRING_PROFILES_ACTIVE=native
+ENV SERVER_PORT=8081
+ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75.0"
+
+# Exponer puerto
+EXPOSE 8081
+
+# Configurar health check
+HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
+    CMD curl -f http://localhost:8081/api/v1/actuator/health || exit 1
+
+# Comando de inicio
+ENTRYPOINT ["./facturato-waller"]
+
+# Argumentos por defecto
+CMD ["--spring.profiles.active=native", "--server.port=8081"]

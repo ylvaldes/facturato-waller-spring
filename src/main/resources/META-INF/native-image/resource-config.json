@@ -1,0 +1,48 @@
+{
+  "resources": {
+    "includes": [
+      {
+        "pattern": "\\Qapplication.yml\\E"
+      },
+      {
+        "pattern": "\\Qapplication-native.yml\\E"
+      },
+      {
+        "pattern": "\\Qapplication.properties\\E"
+      },
+      {
+        "pattern": "\\Qapplication-native.properties\\E"
+      },
+      {
+        "pattern": "\\QMETA-INF/spring.factories\\E"
+      },
+      {
+        "pattern": "\\QMETA-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports\\E"
+      },
+      {
+        "pattern": "\\Qorg/springframework/boot/logging/logback/defaults.xml\\E"
+      },
+      {
+        "pattern": "\\Qorg/springframework/boot/logging/logback/console-appender.xml\\E"
+      },
+      {
+        "pattern": "\\Qorg/springframework/boot/logging/logback/file-appender.xml\\E"
+      },
+      {
+        "pattern": "\\Qlogback-spring.xml\\E"
+      },
+      {
+        "pattern": "\\Qlogback.xml\\E"
+      },
+      {
+        "pattern": "\\Qbanner.txt\\E"
+      }
+    ]
+  },
+  "bundles": [
+    {
+      "name": "messages",
+      "locales": ["en", "es"]
+    }
+  ]
+}

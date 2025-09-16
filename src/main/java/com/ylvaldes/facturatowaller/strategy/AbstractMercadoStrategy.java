@@ -1,0 +1,489 @@
+package com.ylvaldes.facturatowaller.strategy;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.ylvaldes.facturatowaller.config.FileStorageProperties;
+import com.ylvaldes.facturatowaller.config.MercadoProperties;
+import com.ylvaldes.facturatowaller.dto.PdfRequestDto;
+import com.ylvaldes.facturatowaller.dto.ProcessingResultDto;
+import com.ylvaldes.facturatowaller.dto.RegistroDto;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.apache.poi.ss.usermodel.*;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
+import org.springframework.web.reactive.function.client.WebClient;
+import reactor.core.publisher.Mono;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.time.Duration;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.List;
+
+/**
+ * Implementación base abstracta para las estrategias de mercado
+ */
+@Slf4j
+@RequiredArgsConstructor
+public abstract class AbstractMercadoStrategy implements MercadoProcessingStrategy {
+
+    protected final WebClient webClient;
+    protected final ObjectMapper objectMapper;
+    protected final MercadoProperties mercadoProperties;
+    protected final FileStorageProperties fileStorageProperties;
+
+    // Campo para almacenar los registros procesados
+    protected List<RegistroDto> processedRegistros;
+    
+    @Override
+    public String downloadPdf(PdfRequestDto request) {
+        try {
+            MercadoProperties.ApiConfig apiConfig = mercadoProperties.getApiConfig(getMercadoName());
+            if (apiConfig == null) {
+                log.error("No se encontró configuración para el mercado: {}", getMercadoName());
+                return null;
+            }
+            
+            String fileName = generateFileName(request);
+            String filePath = fileStorageProperties.getPdfPath() + File.separator + fileName;
+            
+            // Crear directorio si no existe
+            createDirectoryIfNotExists(fileStorageProperties.getPdfPath());
+            
+            // Verificar si el archivo ya existe
+            if (Files.exists(Paths.get(filePath))) {
+                log.info("PDF ya existe: {}", filePath);
+                return filePath;
+            }
+            
+            log.info("Descargando PDF para {} - RUT: {}, Serie: {}, Número: {}", 
+                    getMercadoName(), request.getRut(), request.getSerie(), request.getNumero());
+            
+            // Realizar petición HTTP
+            byte[] pdfBytes = performHttpRequest(apiConfig, request);
+            
+            if (pdfBytes == null || pdfBytes.length == 0) {
+                log.error("No se recibieron datos del PDF");
+                return null;
+            }
+            
+            // Validar que es un PDF válido
+            if (!isValidPdf(pdfBytes)) {
+                log.error("Los datos recibidos no corresponden a un PDF válido");
+                logResponseContent(pdfBytes);
+                return null;
+            }
+            
+            // Guardar archivo
+            try (FileOutputStream fos = new FileOutputStream(filePath)) {
+                fos.write(pdfBytes);
+            }
+            
+            log.info("PDF descargado exitosamente: {} ({} bytes)", filePath, pdfBytes.length);
+            return filePath;
+            
+        } catch (Exception e) {
+            log.error("Error al descargar PDF para {}: {}", getMercadoName(), e.getMessage(), e);
+            return null;
+        }
+    }
+    
+    /**
+     * Realiza la petición HTTP según la configuración del mercado
+     */
+    protected byte[] performHttpRequest(MercadoProperties.ApiConfig apiConfig, PdfRequestDto request) {
+        try {
+            Duration timeout = Duration.ofMillis(apiConfig.getTimeout());
+            
+            if ("GET".equalsIgnoreCase(apiConfig.getMethod())) {
+                return performGetRequest(apiConfig, request, timeout);
+            } else {
+                return performPostRequest(apiConfig, request, timeout);
+            }
+        } catch (Exception e) {
+            log.error("Error en petición HTTP: {}", e.getMessage(), e);
+            return null;
+        }
+    }
+    
+    /**
+     * Realiza petición POST
+     */
+    protected byte[] performPostRequest(MercadoProperties.ApiConfig apiConfig, PdfRequestDto request, Duration timeout) {
+        String contentType = apiConfig.getContentType() != null ? apiConfig.getContentType() : "application/json";
+
+        if ("application/x-www-form-urlencoded".equals(contentType)) {
+            return performFormPostRequest(apiConfig, request, timeout);
+        } else {
+            return performJsonPostRequest(apiConfig, request, timeout);
+        }
+    }
+
+    /**
+     * Realiza petición POST con JSON
+     */
+    protected byte[] performJsonPostRequest(MercadoProperties.ApiConfig apiConfig, PdfRequestDto request, Duration timeout) {
+        var requestSpec = webClient.post()
+                .uri(apiConfig.getUrl())
+                .header("Content-Type", "application/json")
+                .header("Accept", "application/pdf")
+                .bodyValue(request);
+
+        // Agregar headers adicionales si existen
+        if (apiConfig.getHeaders() != null) {
+            apiConfig.getHeaders().forEach(requestSpec::header);
+        }
+
+        return requestSpec
+                .retrieve()
+                .bodyToMono(byte[].class)
+                .timeout(timeout)
+                .doOnError(error -> log.error("Error en JSON POST request: {}", error.getMessage()))
+                .onErrorReturn(new byte[0])
+                .block();
+    }
+
+    /**
+     * Realiza petición POST con form-urlencoded
+     */
+    protected byte[] performFormPostRequest(MercadoProperties.ApiConfig apiConfig, PdfRequestDto request, Duration timeout) {
+        String formData = buildFormData(request);
+
+        var requestSpec = webClient.post()
+                .uri(apiConfig.getUrl())
+                .header("Content-Type", "application/x-www-form-urlencoded")
+                .header("Accept", "application/pdf")
+                .bodyValue(formData);
+
+        // Agregar headers adicionales si existen
+        if (apiConfig.getHeaders() != null) {
+            apiConfig.getHeaders().forEach(requestSpec::header);
+        }
+
+        return requestSpec
+                .retrieve()
+                .bodyToMono(byte[].class)
+                .timeout(timeout)
+                .doOnError(error -> log.error("Error en Form POST request: {}", error.getMessage()))
+                .onErrorReturn(new byte[0])
+                .block();
+    }
+
+    /**
+     * Construye los datos del formulario para Tata
+     */
+    protected String buildFormData(PdfRequestDto request) {
+        StringBuilder formData = new StringBuilder();
+
+        formData.append("RUT=").append(request.getRut());
+        formData.append("&TipoCFE=").append(request.getTipoCFE() != null ? request.getTipoCFE() : "101");
+        formData.append("&Serie=").append(request.getSerie());
+        formData.append("&Numero=").append(request.getNumero());
+        formData.append("&Total=").append(request.getTotal());
+        formData.append("&Hash6=").append(request.getCodigoSeguridad());
+
+        log.debug("Form data construido: {}", formData.toString());
+        return formData.toString();
+    }
+    
+    /**
+     * Realiza petición GET
+     */
+    protected byte[] performGetRequest(MercadoProperties.ApiConfig apiConfig, PdfRequestDto request, Duration timeout) {
+        String url = buildGetUrl(apiConfig.getUrl(), request);
+        
+        return webClient.get()
+                .uri(url)
+                .header("Accept", "application/pdf")
+                .retrieve()
+                .bodyToMono(byte[].class)
+                .timeout(timeout)
+                .doOnError(error -> log.error("Error en GET request: {}", error.getMessage()))
+                .onErrorReturn(new byte[0])
+                .block();
+    }
+    
+    /**
+     * Construye la URL para peticiones GET
+     */
+    protected String buildGetUrl(String baseUrl, PdfRequestDto request) {
+        return String.format("%s?rut=%s&serie=%s&numero=%s&total=%s&hash6=%s",
+                baseUrl, request.getRut(), request.getSerie(), request.getNumero(),
+                request.getTotal(), request.getCodigoSeguridad());
+    }
+    
+    /**
+     * Genera el nombre del archivo PDF
+     */
+    protected String generateFileName(PdfRequestDto request) {
+        return String.format("%s%s%s.pdf", 
+                request.getTipoCFE() != null ? request.getTipoCFE() : "101",
+                request.getSerie(), 
+                request.getNumero());
+    }
+    
+    /**
+     * Valida que los bytes corresponden a un PDF
+     */
+    protected boolean isValidPdf(byte[] data) {
+        if (data.length < 4) return false;
+        
+        String header = new String(data, 0, 4);
+        return "%PDF".equals(header);
+    }
+    
+    /**
+     * Log del contenido de respuesta para debugging
+     */
+    protected void logResponseContent(byte[] data) {
+        if (data.length > 0) {
+            String content = new String(data, 0, Math.min(data.length, 500));
+            log.debug("Contenido de respuesta (primeros 500 chars): {}", content);
+        }
+    }
+    
+    /**
+     * Crea directorio si no existe
+     */
+    protected void createDirectoryIfNotExists(String directoryPath) throws IOException {
+        Path path = Paths.get(directoryPath);
+        if (!Files.exists(path)) {
+            Files.createDirectories(path);
+        }
+    }
+    
+    /**
+     * Genera archivo Excel con los productos usando Apache POI
+     */
+    protected String generateExcel(List<ProcessingResultDto.ProductoDto> productos, PdfRequestDto request) {
+        try {
+            // Crear directorio si no existe
+            Path excelDir = Paths.get(fileStorageProperties.getExcelPath());
+            Files.createDirectories(excelDir);
+
+            // Generar nombre de archivo con timestamp
+            String timestamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss"));
+            String fileName = String.format("%s_%s_%s_%s_%s.xlsx",
+                getMercadoName(), request.getRut(), request.getSerie(), request.getNumero(), timestamp);
+
+            Path excelPath = excelDir.resolve(fileName);
+
+            // Crear workbook de Excel
+            try (Workbook workbook = new XSSFWorkbook()) {
+                Sheet sheet = workbook.createSheet("Productos " + getMercadoName().toUpperCase());
+
+                // Crear estilos
+                CellStyle headerStyle = createHeaderStyle(workbook);
+                CellStyle dataStyle = createDataStyle(workbook);
+                CellStyle currencyStyle = createCurrencyStyle(workbook);
+
+                // Crear encabezados (columnas originales + descripción completa)
+                Row headerRow = sheet.createRow(0);
+                String[] headers = {"Moneda", "Categoría", "Descripción", "Descripción Completa", "Beneficiario", "Dirección", "Fecha", "Importe"};
+
+                for (int i = 0; i < headers.length; i++) {
+                    Cell cell = headerRow.createCell(i);
+                    cell.setCellValue(headers[i]);
+                    cell.setCellStyle(headerStyle);
+                }
+
+                // Agregar datos de productos (usando estructura original)
+                int rowNum = 1;
+                for (ProcessingResultDto.ProductoDto producto : productos) {
+                    Row row = sheet.createRow(rowNum++);
+
+                    // Columna 0: Moneda
+                    Cell monedaCell = row.createCell(0);
+                    monedaCell.setCellValue(producto.getMoneda() != null ? producto.getMoneda() : "UYU");
+                    monedaCell.setCellStyle(dataStyle);
+
+                    // Columna 1: Categoría
+                    Cell categoriaCell = row.createCell(1);
+                    categoriaCell.setCellValue(producto.getCategoria());
+                    categoriaCell.setCellStyle(dataStyle);
+
+                    // Columna 2: Descripción
+                    Cell descripcionCell = row.createCell(2);
+                    descripcionCell.setCellValue(producto.getDescripcion());
+                    descripcionCell.setCellStyle(dataStyle);
+
+                    // Columna 3: Descripción Completa
+                    Cell descripcionCompletaCell = row.createCell(3);
+                    descripcionCompletaCell.setCellValue(producto.getDescripcionCompleta() != null ? producto.getDescripcionCompleta() : producto.getDescripcion());
+                    descripcionCompletaCell.setCellStyle(dataStyle);
+
+                    // Columna 4: Beneficiario
+                    Cell beneficiarioCell = row.createCell(4);
+                    beneficiarioCell.setCellValue(producto.getBeneficiario() != null ? producto.getBeneficiario() : getMercadoName().toUpperCase());
+                    beneficiarioCell.setCellStyle(dataStyle);
+
+                    // Columna 5: Dirección
+                    Cell direccionCell = row.createCell(5);
+                    direccionCell.setCellValue(producto.getDireccion() != null ? producto.getDireccion() : "Uruguay");
+                    direccionCell.setCellStyle(dataStyle);
+
+                    // Columna 6: Fecha
+                    Cell fechaCell = row.createCell(6);
+                    fechaCell.setCellValue(producto.getFecha() != null ? producto.getFecha() : LocalDateTime.now().format(DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss")));
+                    fechaCell.setCellStyle(dataStyle);
+
+                    // Columna 7: Importe
+                    Cell importeCell = row.createCell(7);
+                    importeCell.setCellValue(producto.getImporte() != null ? producto.getImporte() : producto.getPrecioTotal());
+                    importeCell.setCellStyle(currencyStyle);
+                }
+
+                // Agregar fila de totales (usando estructura original)
+                if (!productos.isEmpty()) {
+                    Row totalRow = sheet.createRow(rowNum + 1);
+
+                    // Columna 0: Moneda total
+                    Cell totalMonedaCell = totalRow.createCell(0);
+                    totalMonedaCell.setCellValue("UYU");
+                    totalMonedaCell.setCellStyle(headerStyle);
+
+                    // Columna 1: Categoría total
+                    Cell totalCategoriaCell = totalRow.createCell(1);
+                    totalCategoriaCell.setCellValue("TOTAL");
+                    totalCategoriaCell.setCellStyle(headerStyle);
+
+                    // Columna 2: Descripción total
+                    Cell totalDescripcionCell = totalRow.createCell(2);
+                    totalDescripcionCell.setCellValue("TOTAL DE PRODUCTOS: " + productos.size());
+                    totalDescripcionCell.setCellStyle(headerStyle);
+
+                    // Columna 3: Descripción Completa total
+                    Cell totalDescripcionCompletaCell = totalRow.createCell(3);
+                    totalDescripcionCompletaCell.setCellValue("RESUMEN COMPLETO DE COMPRA");
+                    totalDescripcionCompletaCell.setCellStyle(headerStyle);
+
+                    // Columna 4: Beneficiario total
+                    Cell totalBeneficiarioCell = totalRow.createCell(4);
+                    totalBeneficiarioCell.setCellValue(getMercadoName().toUpperCase());
+                    totalBeneficiarioCell.setCellStyle(headerStyle);
+
+                    // Columna 5: Dirección total
+                    Cell totalDireccionCell = totalRow.createCell(5);
+                    totalDireccionCell.setCellValue("Uruguay");
+                    totalDireccionCell.setCellStyle(headerStyle);
+
+                    // Columna 6: Fecha total
+                    Cell totalFechaCell = totalRow.createCell(6);
+                    totalFechaCell.setCellValue(LocalDateTime.now().format(DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss")));
+                    totalFechaCell.setCellStyle(headerStyle);
+
+                    // Columna 7: Importe total
+                    Cell totalImporteCell = totalRow.createCell(7);
+                    double totalImporte = productos.stream()
+                        .mapToDouble(p -> p.getImporte() != null ? p.getImporte() : p.getPrecioTotal())
+                        .sum();
+                    totalImporteCell.setCellValue(totalImporte);
+                    totalImporteCell.setCellStyle(currencyStyle);
+                }
+
+                // Autoajustar columnas
+                for (int i = 0; i < headers.length; i++) {
+                    sheet.autoSizeColumn(i);
+                }
+
+                // Guardar archivo
+                try (FileOutputStream fileOut = new FileOutputStream(excelPath.toFile())) {
+                    workbook.write(fileOut);
+                }
+            }
+
+            log.info("Archivo Excel generado exitosamente: {}", excelPath.toAbsolutePath());
+            log.info("Productos en Excel: {}, Ubicación: {}", productos.size(), excelPath.toAbsolutePath());
+
+            return fileName;
+
+        } catch (IOException e) {
+            log.error("Error al generar archivo Excel: {}", e.getMessage(), e);
+            return null;
+        }
+    }
+
+    /**
+     * Crea estilo para encabezados
+     */
+    protected CellStyle createHeaderStyle(Workbook workbook) {
+        CellStyle style = workbook.createCellStyle();
+        Font font = workbook.createFont();
+        font.setBold(true);
+        font.setColor(IndexedColors.WHITE.getIndex());
+        style.setFont(font);
+        style.setFillForegroundColor(IndexedColors.DARK_BLUE.getIndex());
+        style.setFillPattern(FillPatternType.SOLID_FOREGROUND);
+        style.setBorderBottom(BorderStyle.THIN);
+        style.setBorderTop(BorderStyle.THIN);
+        style.setBorderRight(BorderStyle.THIN);
+        style.setBorderLeft(BorderStyle.THIN);
+        return style;
+    }
+
+    /**
+     * Crea estilo para datos
+     */
+    protected CellStyle createDataStyle(Workbook workbook) {
+        CellStyle style = workbook.createCellStyle();
+        style.setBorderBottom(BorderStyle.THIN);
+        style.setBorderTop(BorderStyle.THIN);
+        style.setBorderRight(BorderStyle.THIN);
+        style.setBorderLeft(BorderStyle.THIN);
+        return style;
+    }
+
+    /**
+     * Crea estilo para monedas
+     */
+    protected CellStyle createCurrencyStyle(Workbook workbook) {
+        CellStyle style = createDataStyle(workbook);
+        DataFormat format = workbook.createDataFormat();
+        style.setDataFormat(format.getFormat("$#,##0.00"));
+        return style;
+    }
+
+    /**
+     * Obtiene los registros procesados para guardar en base de datos
+     */
+    @Override
+    public List<RegistroDto> getProcessedRegistros() {
+        return processedRegistros;
+    }
+
+    /**
+     * Convierte productos a registros para base de datos
+     */
+    protected void convertProductosToRegistros(List<ProcessingResultDto.ProductoDto> productos, PdfRequestDto request) {
+        if (productos == null || productos.isEmpty()) {
+            this.processedRegistros = List.of();
+            return;
+        }
+
+        this.processedRegistros = productos.stream()
+                .map(producto -> {
+                    RegistroDto registro = new RegistroDto();
+                    registro.setImporte(producto.getImporte() != null ? producto.getImporte() : producto.getPrecioTotal());
+                    registro.setMoneda(producto.getMoneda() != null ? producto.getMoneda() : "UYU");
+                    registro.setCategoria(producto.getCategoria());
+                    registro.setFecha(LocalDateTime.now()); // Fecha actual del procesamiento
+                    registro.setDescripcion(producto.getDescripcion());
+                    registro.setBeneficiario(producto.getBeneficiario() != null ? producto.getBeneficiario() : getMercadoName().toUpperCase());
+                    registro.setDireccion(producto.getDireccion() != null ? producto.getDireccion() : "Uruguay");
+                    return registro;
+                })
+                .toList();
+
+        log.info("Convertidos {} productos a registros para base de datos", this.processedRegistros.size());
+    }
+
+    /**
+     * Método abstracto para procesar el PDF específico de cada mercado
+     */
+    @Override
+    public abstract ProcessingResultDto processPdf(String pdfFilePath, PdfRequestDto request);
+}
