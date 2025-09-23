@@ -35,4 +35,8 @@ public interface UrlRepository extends JpaRepository<Url, Long> {
     @Query("SELECT u FROM Url u JOIN FETCH u.idMercado JOIN FETCH u.idUrlData WHERE u.status = :status AND u.idMercado.rut = :mercadoRut")
     List<Url> findAllByStatusAndIdMercado_RutWithRelations(Status status, Long mercadoRut);
 
+    // Método para buscar URL por RUT del mercado, serie y número del comprobante
+    @Query("SELECT u FROM Url u JOIN FETCH u.idMercado JOIN FETCH u.idUrlData WHERE u.idMercado.rut = :rut AND u.idUrlData.serie = :serie AND u.idUrlData.numero = :numero")
+    Optional<Url> findByRutAndSerieAndNumero(Long rut, String serie, String numero);
+
 }

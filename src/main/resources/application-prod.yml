@@ -1,0 +1,41 @@
+# Configuración para producción
+spring:
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    show-sql: false
+    properties:
+      hibernate:
+        format_sql: false
+  
+  liquibase:
+    change-log: classpath:db/changelog/db-changelog-master.xml
+    enabled: true
+    drop-first: false
+    contexts: prod
+    default-schema: public
+    
+# Configuración de logging para producción
+logging:
+  level:
+    com.ylvaldes.facturatowaller: INFO
+    org.springframework.web: WARN
+    org.springframework.boot: WARN
+    org.apache.pdfbox: WARN
+    org.apache.poi: WARN
+    liquibase: INFO
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{36} - %msg%n"
+  file:
+    name: logs/facturato-waller-prod.log
+
+# Configuración de versionado automático para producción
+app:
+  database:
+    auto-versioning:
+      enabled: true                    # Habilitar versionado automático
+      allow-rollback: false           # NUNCA permitir rollbacks automáticos en producción
+      check-on-startup: true          # Verificar versión al iniciar
+      fail-on-version-mismatch: true  # Fallar si hay mismatch (seguridad en producción)
+      backup-before-rollback: true    # Crear backup antes de rollback
+      max-rollback-versions: 1        # Máximo 1 versión de rollback en producción

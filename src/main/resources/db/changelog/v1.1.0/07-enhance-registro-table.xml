@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.31.xsd">
+
+    <!-- Changeset para mejorar la tabla registro con campos adicionales -->
+    <changeSet id="07-add-additional-fields-to-registro" author="ylvaldes">
+        <comment>Agregar campos adicionales a la tabla registro para almacenar información detallada de los productos (sin duplicar datos de URL/URL_DATA)</comment>
+        
+        <!-- Agregar campos adicionales para productos -->
+        <addColumn tableName="registro">
+            <!-- Información del producto -->
+            <column name="codigo_producto" type="varchar(100)">
+                <constraints nullable="true"/>
+            </column>
+            
+            <column name="descripcion_completa" type="text">
+                <constraints nullable="true"/>
+            </column>
+            
+            <column name="cantidad" type="integer" defaultValue="1">
+                <constraints nullable="true"/>
+            </column>
+            
+            <column name="precio_unitario" type="double precision">
+                <constraints nullable="true"/>
+            </column>
+            
+            <column name="precio_total" type="double precision">
+                <constraints nullable="true"/>
+            </column>
+            
+            <!-- Información adicional específica de mercados -->
+            <column name="unidad_medida" type="varchar(20)">
+                <constraints nullable="true"/>
+            </column>
+            
+            <!-- Información de procesamiento -->
+            <column name="archivo_excel_generado" type="varchar(255)">
+                <constraints nullable="true"/>
+            </column>
+            
+            <column name="fecha_procesamiento" type="timestamp with time zone" defaultValueComputed="CURRENT_TIMESTAMP">
+                <constraints nullable="true"/>
+            </column>
+        </addColumn>
+        
+        <rollback>
+            <dropColumn tableName="registro" columnName="codigo_producto"/>
+            <dropColumn tableName="registro" columnName="descripcion_completa"/>
+            <dropColumn tableName="registro" columnName="cantidad"/>
+            <dropColumn tableName="registro" columnName="precio_unitario"/>
+            <dropColumn tableName="registro" columnName="precio_total"/>
+            <dropColumn tableName="registro" columnName="unidad_medida"/>
+            <dropColumn tableName="registro" columnName="archivo_excel_generado"/>
+            <dropColumn tableName="registro" columnName="fecha_procesamiento"/>
+        </rollback>
+    </changeSet>
+
+    <!-- Crear índices para los nuevos campos -->
+    <changeSet id="07-create-indexes-for-new-registro-fields" author="ylvaldes">
+        <comment>Crear índices para optimizar consultas en los nuevos campos de registro</comment>
+        
+        <!-- Índice para código de producto -->
+        <createIndex tableName="registro" indexName="idx_registro_codigo_producto">
+            <column name="codigo_producto"/>
+        </createIndex>
+        
+        <!-- Índice para fecha de procesamiento -->
+        <createIndex tableName="registro" indexName="idx_registro_fecha_procesamiento">
+            <column name="fecha_procesamiento"/>
+        </createIndex>
+        
+        <!-- Índice compuesto para consultas por mercado y fecha de procesamiento -->
+        <createIndex tableName="registro" indexName="idx_registro_mercado_fecha_proc">
+            <column name="id_mercado_id"/>
+            <column name="fecha_procesamiento"/>
+        </createIndex>
+        
+        <rollback>
+            <dropIndex tableName="registro" indexName="idx_registro_codigo_producto"/>
+            <dropIndex tableName="registro" indexName="idx_registro_fecha_procesamiento"/>
+            <dropIndex tableName="registro" indexName="idx_registro_mercado_fecha_proc"/>
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

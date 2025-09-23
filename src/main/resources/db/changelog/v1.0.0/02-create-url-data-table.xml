@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.20.xsd">
+
+    <!-- Changeset para crear la tabla url_data -->
+    <changeSet id="02-create-url-data-sequence" author="ylvaldes">
+        <comment>Crear secuencia para la tabla url_data</comment>
+        <createSequence sequenceName="url_data_sequence" 
+                       startValue="10000" 
+                       incrementBy="1" 
+                       dataType="bigint"/>
+        <rollback>
+            <dropSequence sequenceName="url_data_sequence"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="02-create-url-data-table" author="ylvaldes">
+        <comment>Crear tabla url_data para almacenar datos extraídos de las URLs de facturas</comment>
+        <createTable tableName="url_data">
+            <!-- Clave primaria -->
+            <column name="id" type="bigint" defaultValueSequenceNext="url_data_sequence">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            
+            <!-- Campos de negocio -->
+            <column name="tipo_cfe" type="varchar(100)">
+                <constraints nullable="false"/>
+            </column>
+            
+            <column name="serie" type="varchar(255)">
+                <constraints nullable="false"/>
+            </column>
+            
+            <column name="numero" type="varchar(255)">
+                <constraints nullable="false"/>
+            </column>
+            
+            <column name="fecha" type="varchar(255)">
+                <constraints nullable="false"/>
+            </column>
+            
+            <column name="codigo_seguridad" type="varchar(255)">
+                <constraints nullable="true"/>
+            </column>
+            
+            <column name="monto_total" type="double precision">
+                <constraints nullable="false"/>
+            </column>
+            
+            <!-- Campos de auditoría -->
+            <column name="date_created" type="timestamp with time zone">
+                <constraints nullable="false"/>
+            </column>
+            
+            <column name="last_updated" type="timestamp with time zone">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        
+        <rollback>
+            <dropTable tableName="url_data"/>
+        </rollback>
+    </changeSet>
+
+    <!-- Crear índices para la tabla url_data -->
+    <changeSet id="02-create-url-data-indexes" author="ylvaldes">
+        <comment>Crear índices para optimizar consultas en tabla url_data</comment>
+        
+        <!-- Índice compuesto para búsquedas por serie y número -->
+        <createIndex tableName="url_data" indexName="idx_url_data_serie_numero">
+            <column name="serie"/>
+            <column name="numero"/>
+        </createIndex>
+        
+        <!-- Índice para tipo CFE -->
+        <createIndex tableName="url_data" indexName="idx_url_data_tipo_cfe">
+            <column name="tipo_cfe"/>
+        </createIndex>
+        
+        <!-- Índice para fecha -->
+        <createIndex tableName="url_data" indexName="idx_url_data_fecha">
+            <column name="fecha"/>
+        </createIndex>
+        
+        <rollback>
+            <dropIndex tableName="url_data" indexName="idx_url_data_serie_numero"/>
+            <dropIndex tableName="url_data" indexName="idx_url_data_tipo_cfe"/>
+            <dropIndex tableName="url_data" indexName="idx_url_data_fecha"/>
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

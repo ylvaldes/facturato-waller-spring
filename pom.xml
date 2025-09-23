@@ -14,7 +14,7 @@
 
     <groupId>com.ylvaldes</groupId>
     <artifactId>facturato-waller-spring</artifactId>
-    <version>1.0.0</version>
+    <version>1.1.0</version>
     <name>FacturatoWaller Spring Boot</name>
     <description>Sistema de procesamiento de PDFs de mercados con Spring Boot</description>
 
@@ -60,6 +60,12 @@
             <groupId>org.postgresql</groupId>
             <artifactId>postgresql</artifactId>
             <scope>runtime</scope>
+        </dependency>
+
+        <!-- Liquibase for database migrations -->
+        <dependency>
+            <groupId>org.liquibase</groupId>
+            <artifactId>liquibase-core</artifactId>
         </dependency>
         <!-- Configuration Properties -->
         <dependency>
@@ -172,6 +178,13 @@
                     </excludes>
                     <imageName>facturato-waller</imageName>
                 </configuration>
+                <executions>
+                    <execution>
+                        <goals>
+                            <goal>build-info</goal>
+                        </goals>
+                    </execution>
+                </executions>
             </plugin>
 
             <plugin>
@@ -182,6 +195,24 @@
                     <target>21</target>
                     <release>21</release>
                 </configuration>
+            </plugin>
+
+            <!-- Liquibase Maven Plugin -->
+            <plugin>
+                <groupId>org.liquibase</groupId>
+                <artifactId>liquibase-maven-plugin</artifactId>
+                <version>4.31.1</version>
+                <configuration>
+                    <propertyFile>src/main/resources/liquibase.properties</propertyFile>
+                    <changeLogFile>src/main/resources/db/changelog/db-changelog-master.xml</changeLogFile>
+                </configuration>
+                <dependencies>
+                    <dependency>
+                        <groupId>org.postgresql</groupId>
+                        <artifactId>postgresql</artifactId>
+                        <version>${postgresql.version}</version>
+                    </dependency>
+                </dependencies>
             </plugin>
         </plugins>
     </build>

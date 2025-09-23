@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.20.xsd">
+
+    <!-- Changelog principal para Facturato Waller -->
+    <!-- Incluye todos los changesets en orden cronológico -->
+
+    <!-- Versión 1.0.0 - Estructura inicial de la base de datos -->
+    <include file="db/changelog/v1.0.0/01-create-mercado-table.xml"/>
+    <include file="db/changelog/v1.0.0/02-create-url-data-table.xml"/>
+    <include file="db/changelog/v1.0.0/03-create-url-table.xml"/>
+    <include file="db/changelog/v1.0.0/04-create-registro-table.xml"/>
+    <include file="db/changelog/v1.0.0/05-create-indexes.xml"/>
+    <include file="db/changelog/v1.0.0/06-create-version-control-table.xml"/>
+
+    <!-- Tag para versión 1.0.0 -->
+    <changeSet id="tag-v1.0.0" author="ylvaldes">
+        <comment>Tag para versión 1.0.0 - Estructura inicial completa con versionado automático</comment>
+        <sql>SELECT 1;</sql> <!-- Placeholder para el changeset -->
+    </changeSet>
+
+    <!-- ========================================= -->
+    <!-- VERSIÓN 1.1.0 - Mejoras en tabla registro -->
+    <!-- ========================================= -->
+
+    <!-- Incluir changesets de la versión 1.1.0 -->
+    <include file="db/changelog/v1.1.0/07-enhance-registro-table.xml"/>
+
+    <!-- Tag para versión 1.1.0 -->
+    <changeSet id="tag-v1.1.0" author="ylvaldes">
+        <comment>Tag para versión 1.1.0 - Mejoras en tabla registro para almacenar productos del Excel (optimizada)</comment>
+        <sql>SELECT 1;</sql> <!-- Placeholder para el changeset -->
+    </changeSet>
+
+</databaseChangeLog>

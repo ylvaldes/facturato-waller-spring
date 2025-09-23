@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.20.xsd">
+
+    <!-- Changeset para crear la tabla mercado -->
+    <changeSet id="01-create-mercado-sequence" author="ylvaldes">
+        <comment>Crear secuencia para la tabla mercado</comment>
+        <createSequence sequenceName="mercado_sequence" 
+                       startValue="10000" 
+                       incrementBy="1" 
+                       dataType="bigint"/>
+        <rollback>
+            <dropSequence sequenceName="mercado_sequence"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="01-create-mercado-table" author="ylvaldes">
+        <comment>Crear tabla mercado para almacenar información de mercados</comment>
+        <createTable tableName="mercado">
+            <!-- Clave primaria -->
+            <column name="id" type="bigint" defaultValueSequenceNext="mercado_sequence">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            
+            <!-- Campos de negocio -->
+            <column name="nombre" type="varchar(255)">
+                <constraints nullable="false" unique="true"/>
+            </column>
+            
+            <column name="rut" type="bigint">
+                <constraints nullable="false" unique="true"/>
+            </column>
+            
+            <column name="descripcion" type="varchar(500)">
+                <constraints nullable="true"/>
+            </column>
+            
+            <column name="url_get_tiket" type="varchar(1000)">
+                <constraints nullable="false"/>
+            </column>
+            
+            <!-- Campos de auditoría -->
+            <column name="date_created" type="timestamp with time zone">
+                <constraints nullable="false"/>
+            </column>
+            
+            <column name="last_updated" type="timestamp with time zone">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        
+        <rollback>
+            <dropTable tableName="mercado"/>
+        </rollback>
+    </changeSet>
+
+    <!-- Crear índices para la tabla mercado -->
+    <changeSet id="01-create-mercado-indexes" author="ylvaldes">
+        <comment>Crear índices para optimizar consultas en tabla mercado</comment>
+        
+        <!-- Índice para nombre (ya es único, pero mejora las búsquedas) -->
+        <createIndex tableName="mercado" indexName="idx_mercado_nombre">
+            <column name="nombre"/>
+        </createIndex>
+        
+        <!-- Índice para RUT (ya es único, pero mejora las búsquedas) -->
+        <createIndex tableName="mercado" indexName="idx_mercado_rut">
+            <column name="rut"/>
+        </createIndex>
+        
+        <rollback>
+            <dropIndex tableName="mercado" indexName="idx_mercado_nombre"/>
+            <dropIndex tableName="mercado" indexName="idx_mercado_rut"/>
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

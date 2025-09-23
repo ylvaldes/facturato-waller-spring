@@ -1,0 +1,123 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.20.xsd">
+
+    <!-- Changeset para crear índices adicionales basados en consultas del repositorio -->
+    <changeSet id="05-create-additional-indexes" author="ylvaldes">
+        <comment>Crear índices adicionales para optimizar consultas específicas del repositorio</comment>
+        
+        <!-- Índices para consultas específicas en UrlRepository -->
+        
+        <!-- Para findAllByStatusAndIdMercado_Nombre -->
+        <createIndex tableName="url" indexName="idx_url_status_mercado_nombre">
+            <column name="status"/>
+            <column name="id_mercado_id"/>
+        </createIndex>
+        
+        <!-- Para findAllByStatusAndIdMercado_Rut -->
+        <createIndex tableName="url" indexName="idx_url_status_mercado_rut">
+            <column name="status"/>
+            <column name="id_mercado_id"/>
+        </createIndex>
+        
+        <!-- Para findAllByIdMercado_Nombre -->
+        <createIndex tableName="url" indexName="idx_url_mercado_nombre">
+            <column name="id_mercado_id"/>
+        </createIndex>
+        
+        <!-- Para findAllByIdMercado_Rut -->
+        <createIndex tableName="url" indexName="idx_url_mercado_rut">
+            <column name="id_mercado_id"/>
+        </createIndex>
+        
+        <!-- Índices para mejorar JOIN queries con FETCH -->
+        
+        <!-- Para consultas que hacen JOIN con mercado y url_data -->
+        <createIndex tableName="url" indexName="idx_url_mercado_urldata">
+            <column name="id_mercado_id"/>
+            <column name="id_url_data_id"/>
+        </createIndex>
+        
+        <!-- Índices para campos de auditoría (útiles para ordenamiento y filtrado por fecha) -->
+        
+        <!-- Índice para date_created en todas las tablas -->
+        <createIndex tableName="mercado" indexName="idx_mercado_date_created">
+            <column name="date_created"/>
+        </createIndex>
+        
+        <createIndex tableName="url_data" indexName="idx_url_data_date_created">
+            <column name="date_created"/>
+        </createIndex>
+        
+        <createIndex tableName="url" indexName="idx_url_date_created">
+            <column name="date_created"/>
+        </createIndex>
+        
+        <createIndex tableName="registro" indexName="idx_registro_date_created">
+            <column name="date_created"/>
+        </createIndex>
+        
+        <!-- Índice para last_updated en todas las tablas -->
+        <createIndex tableName="mercado" indexName="idx_mercado_last_updated">
+            <column name="last_updated"/>
+        </createIndex>
+        
+        <createIndex tableName="url_data" indexName="idx_url_data_last_updated">
+            <column name="last_updated"/>
+        </createIndex>
+        
+        <createIndex tableName="url" indexName="idx_url_last_updated">
+            <column name="last_updated"/>
+        </createIndex>
+        
+        <createIndex tableName="registro" indexName="idx_registro_last_updated">
+            <column name="last_updated"/>
+        </createIndex>
+        
+        <!-- Índices compuestos adicionales para consultas complejas -->
+        
+        <!-- Para consultas que filtran por mercado y fecha -->
+        <createIndex tableName="registro" indexName="idx_registro_mercado_fecha">
+            <column name="id_mercado_id"/>
+            <column name="fecha"/>
+        </createIndex>
+        
+        <!-- Para consultas que filtran por URL y fecha -->
+        <createIndex tableName="registro" indexName="idx_registro_url_fecha">
+            <column name="id_url_id"/>
+            <column name="fecha"/>
+        </createIndex>
+        
+        <!-- Para búsquedas de texto en descripción (usando índice parcial para mejorar rendimiento) -->
+        <createIndex tableName="registro" indexName="idx_registro_descripcion_text">
+            <column name="descripcion"/>
+        </createIndex>
+        
+        <rollback>
+            <!-- Rollback para todos los índices creados -->
+            <dropIndex tableName="url" indexName="idx_url_status_mercado_nombre"/>
+            <dropIndex tableName="url" indexName="idx_url_status_mercado_rut"/>
+            <dropIndex tableName="url" indexName="idx_url_mercado_nombre"/>
+            <dropIndex tableName="url" indexName="idx_url_mercado_rut"/>
+            <dropIndex tableName="url" indexName="idx_url_mercado_urldata"/>
+            
+            <dropIndex tableName="mercado" indexName="idx_mercado_date_created"/>
+            <dropIndex tableName="url_data" indexName="idx_url_data_date_created"/>
+            <dropIndex tableName="url" indexName="idx_url_date_created"/>
+            <dropIndex tableName="registro" indexName="idx_registro_date_created"/>
+            
+            <dropIndex tableName="mercado" indexName="idx_mercado_last_updated"/>
+            <dropIndex tableName="url_data" indexName="idx_url_data_last_updated"/>
+            <dropIndex tableName="url" indexName="idx_url_last_updated"/>
+            <dropIndex tableName="registro" indexName="idx_registro_last_updated"/>
+            
+            <dropIndex tableName="registro" indexName="idx_registro_mercado_fecha"/>
+            <dropIndex tableName="registro" indexName="idx_registro_url_fecha"/>
+            <dropIndex tableName="registro" indexName="idx_registro_descripcion_text"/>
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

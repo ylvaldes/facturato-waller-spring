@@ -77,4 +77,29 @@ public class Registro {
     @Column(nullable = false)
     private OffsetDateTime lastUpdated;
 
+    // Campos adicionales agregados en v1.1.0
+    @Column(name = "codigo_producto", length = 100)
+    private String codigoProducto;
+
+    @Column(name = "descripcion_completa", columnDefinition = "TEXT")
+    private String descripcionCompleta;
+
+    @Column(name = "cantidad")
+    private Integer cantidad;
+
+    @Column(name = "precio_unitario")
+    private Double precioUnitario;
+
+    @Column(name = "precio_total")
+    private Double precioTotal;
+
+    @Column(name = "unidad_medida", length = 20)
+    private String unidadMedida;
+
+    @Column(name = "archivo_excel_generado")
+    private String archivoExcelGenerado;
+
+    @Column(name = "fecha_procesamiento")
+    private LocalDateTime fechaProcesamiento;
+
 }

@@ -1,0 +1,160 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.20.xsd">
+
+    <!-- Changeset para crear la tabla registro -->
+    <changeSet id="04-create-registro-sequence" author="ylvaldes">
+        <comment>Crear secuencia para la tabla registro</comment>
+        <createSequence sequenceName="registro_sequence" 
+                       startValue="10000" 
+                       incrementBy="1" 
+                       dataType="bigint"/>
+        <rollback>
+            <dropSequence sequenceName="registro_sequence"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="04-create-registro-table" author="ylvaldes">
+        <comment>Crear tabla registro para almacenar registros de transacciones</comment>
+        <createTable tableName="registro">
+            <!-- Clave primaria -->
+            <column name="id" type="bigint" defaultValueSequenceNext="registro_sequence">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            
+            <!-- Campos de negocio -->
+            <column name="importe" type="double precision">
+                <constraints nullable="false"/>
+            </column>
+            
+            <column name="moneda" type="varchar(255)">
+                <constraints nullable="false"/>
+            </column>
+            
+            <column name="categoria" type="varchar(255)">
+                <constraints nullable="false"/>
+            </column>
+            
+            <column name="fecha" type="timestamp">
+                <constraints nullable="false"/>
+            </column>
+            
+            <column name="descripcion" type="varchar(255)">
+                <constraints nullable="false"/>
+            </column>
+            
+            <column name="beneficiario" type="varchar(255)">
+                <constraints nullable="false"/>
+            </column>
+            
+            <column name="direccion" type="varchar(255)">
+                <constraints nullable="false"/>
+            </column>
+            
+            <!-- Foreign Keys -->
+            <column name="id_url_id" type="bigint">
+                <constraints nullable="true"/>
+            </column>
+            
+            <column name="id_mercado_id" type="bigint">
+                <constraints nullable="true"/>
+            </column>
+            
+            <!-- Campos de auditoría -->
+            <column name="date_created" type="timestamp with time zone">
+                <constraints nullable="false"/>
+            </column>
+            
+            <column name="last_updated" type="timestamp with time zone">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        
+        <rollback>
+            <dropTable tableName="registro"/>
+        </rollback>
+    </changeSet>
+
+    <!-- Crear foreign keys para la tabla registro -->
+    <changeSet id="04-create-registro-foreign-keys" author="ylvaldes">
+        <comment>Crear foreign keys para la tabla registro</comment>
+        
+        <!-- Foreign key hacia url -->
+        <addForeignKeyConstraint baseTableName="registro" 
+                               baseColumnNames="id_url_id"
+                               constraintName="fk_registro_url"
+                               referencedTableName="url"
+                               referencedColumnNames="id"
+                               onDelete="SET NULL"
+                               onUpdate="CASCADE"/>
+        
+        <!-- Foreign key hacia mercado -->
+        <addForeignKeyConstraint baseTableName="registro" 
+                               baseColumnNames="id_mercado_id"
+                               constraintName="fk_registro_mercado"
+                               referencedTableName="mercado"
+                               referencedColumnNames="id"
+                               onDelete="SET NULL"
+                               onUpdate="CASCADE"/>
+        
+        <rollback>
+            <dropForeignKeyConstraint baseTableName="registro" constraintName="fk_registro_url"/>
+            <dropForeignKeyConstraint baseTableName="registro" constraintName="fk_registro_mercado"/>
+        </rollback>
+    </changeSet>
+
+    <!-- Crear índices para la tabla registro -->
+    <changeSet id="04-create-registro-indexes" author="ylvaldes">
+        <comment>Crear índices para optimizar consultas en tabla registro</comment>
+        
+        <!-- Índice para fecha -->
+        <createIndex tableName="registro" indexName="idx_registro_fecha">
+            <column name="fecha"/>
+        </createIndex>
+        
+        <!-- Índice para categoría -->
+        <createIndex tableName="registro" indexName="idx_registro_categoria">
+            <column name="categoria"/>
+        </createIndex>
+        
+        <!-- Índice para moneda -->
+        <createIndex tableName="registro" indexName="idx_registro_moneda">
+            <column name="moneda"/>
+        </createIndex>
+        
+        <!-- Índice para beneficiario -->
+        <createIndex tableName="registro" indexName="idx_registro_beneficiario">
+            <column name="beneficiario"/>
+        </createIndex>
+        
+        <!-- Índice para url -->
+        <createIndex tableName="registro" indexName="idx_registro_url">
+            <column name="id_url_id"/>
+        </createIndex>
+        
+        <!-- Índice para mercado -->
+        <createIndex tableName="registro" indexName="idx_registro_mercado">
+            <column name="id_mercado_id"/>
+        </createIndex>
+        
+        <!-- Índice compuesto para consultas por fecha y categoría -->
+        <createIndex tableName="registro" indexName="idx_registro_fecha_categoria">
+            <column name="fecha"/>
+            <column name="categoria"/>
+        </createIndex>
+        
+        <rollback>
+            <dropIndex tableName="registro" indexName="idx_registro_fecha"/>
+            <dropIndex tableName="registro" indexName="idx_registro_categoria"/>
+            <dropIndex tableName="registro" indexName="idx_registro_moneda"/>
+            <dropIndex tableName="registro" indexName="idx_registro_beneficiario"/>
+            <dropIndex tableName="registro" indexName="idx_registro_url"/>
+            <dropIndex tableName="registro" indexName="idx_registro_mercado"/>
+            <dropIndex tableName="registro" indexName="idx_registro_fecha_categoria"/>
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

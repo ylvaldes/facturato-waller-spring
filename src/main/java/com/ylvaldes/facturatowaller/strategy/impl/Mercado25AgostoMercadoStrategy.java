@@ -6,6 +6,9 @@ import com.ylvaldes.facturatowaller.config.MercadoProperties;
 import com.ylvaldes.facturatowaller.config.ScanntechProperties;
 import com.ylvaldes.facturatowaller.dto.PdfRequestDto;
 import com.ylvaldes.facturatowaller.dto.ProcessingResultDto;
+import com.ylvaldes.facturatowaller.repository.MercadoRepository;
+import com.ylvaldes.facturatowaller.repository.UrlRepository;
+import com.ylvaldes.facturatowaller.service.RegistroService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -22,9 +25,12 @@ public class Mercado25AgostoMercadoStrategy extends ScanntechMercadoStrategy {
     @Autowired
     private ScanntechProperties scanntechProperties;
     
-    public Mercado25AgostoMercadoStrategy(WebClient webClient, ObjectMapper objectMapper, 
-                                         MercadoProperties mercadoProperties, FileStorageProperties fileStorageProperties) {
-        super(webClient, objectMapper, mercadoProperties, fileStorageProperties);
+    public Mercado25AgostoMercadoStrategy(WebClient webClient, ObjectMapper objectMapper,
+                                         MercadoProperties mercadoProperties, FileStorageProperties fileStorageProperties,
+                                         MercadoRepository mercadoRepository, UrlRepository urlRepository,
+                                         RegistroService registroService) {
+        super(webClient, objectMapper, mercadoProperties, fileStorageProperties,
+              mercadoRepository, urlRepository, registroService);
     }
 
     @Override

@@ -104,6 +104,16 @@ public class RegistroService {
         registro.setDescripcion(registroDTO.getDescripcion());
         registro.setBeneficiario(registroDTO.getBeneficiario());
         registro.setDireccion(registroDTO.getDireccion());
+
+        // Mapear campos adicionales v1.1.0
+        registro.setCodigoProducto(registroDTO.getCodigoProducto());
+        registro.setDescripcionCompleta(registroDTO.getDescripcionCompleta());
+        registro.setCantidad(registroDTO.getCantidad());
+        registro.setPrecioUnitario(registroDTO.getPrecioUnitario());
+        registro.setPrecioTotal(registroDTO.getPrecioTotal());
+        registro.setUnidadMedida(registroDTO.getUnidadMedida());
+        registro.setArchivoExcelGenerado(registroDTO.getArchivoExcelGenerado());
+        registro.setFechaProcesamiento(registroDTO.getFechaProcesamiento());
         final Url idUrl = registroDTO.getIdUrl() == null ? null : urlRepository.findById(registroDTO.getIdUrl())
                 .orElseThrow(() -> new NotFoundException("idUrl not found"));
         registro.setIdUrl(idUrl);

@@ -44,4 +44,24 @@ public class RegistroDto {
 
     private Long idMercado;
 
+    // Campos adicionales agregados en v1.1.0
+    @Size(max = 100)
+    private String codigoProducto;
+
+    private String descripcionCompleta;
+
+    private Integer cantidad;
+
+    private Double precioUnitario;
+
+    private Double precioTotal;
+
+    @Size(max = 20)
+    private String unidadMedida;
+
+    @Size(max = 255)
+    private String archivoExcelGenerado;
+
+    private LocalDateTime fechaProcesamiento;
+
 }

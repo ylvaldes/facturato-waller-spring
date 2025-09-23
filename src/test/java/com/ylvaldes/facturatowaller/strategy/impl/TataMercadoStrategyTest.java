@@ -5,6 +5,10 @@ import com.ylvaldes.facturatowaller.config.FileStorageProperties;
 import com.ylvaldes.facturatowaller.config.MercadoProperties;
 import com.ylvaldes.facturatowaller.dto.PdfRequestDto;
 import com.ylvaldes.facturatowaller.dto.ProcessingResultDto;
+import com.ylvaldes.facturatowaller.repository.MercadoRepository;
+import com.ylvaldes.facturatowaller.repository.RegistroRepository;
+import com.ylvaldes.facturatowaller.repository.UrlRepository;
+import com.ylvaldes.facturatowaller.service.RegistroService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -23,21 +27,41 @@ class TataMercadoStrategyTest {
     
     @Mock
     private WebClient webClient;
-    
+
     @Mock
     private ObjectMapper objectMapper;
-    
+
     @Mock
     private MercadoProperties mercadoProperties;
-    
+
     @Mock
     private FileStorageProperties fileStorageProperties;
-    
+
+    @Mock
+    private RegistroService registroService;
+
+    @Mock
+    private MercadoRepository mercadoRepository;
+
+    @Mock
+    private UrlRepository urlRepository;
+
+    @Mock
+    private RegistroRepository registroRepository;
+
     private TataMercadoStrategy tataMercadoStrategy;
     
     @BeforeEach
     void setUp() {
-        tataMercadoStrategy = new TataMercadoStrategy(webClient, objectMapper, mercadoProperties, fileStorageProperties);
+        tataMercadoStrategy = new TataMercadoStrategy(
+            webClient,
+            objectMapper,
+            mercadoProperties,
+            fileStorageProperties,
+            mercadoRepository,
+            urlRepository,
+            registroService
+        );
     }
     
     @Test

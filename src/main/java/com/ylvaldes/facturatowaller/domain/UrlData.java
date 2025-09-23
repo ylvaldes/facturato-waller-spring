@@ -38,7 +38,7 @@ public class UrlData {
     )
     private Long id;
 
-    @Column(nullable = false, length = 100)
+    @Column(name = "tipo_cfe", nullable = false, length = 100)
     private String tipoCFE;
 
     @Column(nullable = false)

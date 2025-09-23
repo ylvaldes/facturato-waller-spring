@@ -7,13 +7,39 @@ spring:
   application:
     name: facturato-waller
   datasource:
+    driver-class-name: org.postgresql.Driver
     url: ${JDBC_DATABASE_URL:jdbc:postgresql://localhost:5432/facturauy}
     username: ${JDBC_DATABASE_USERNAME:facturauser}
     password: ${JDBC_DATABASE_PASSWORD:f@ctura}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    show-sql: false
+    properties:
+      hibernate:
+        format_sql: false
+
+  liquibase:
+    change-log: classpath:db/changelog/db-changelog-master.xml
+    enabled: true
+    drop-first: false
+    contexts: dev
+    default-schema: public
+
+# Configuración de versionado automático de base de datos
+app:
+  database:
+    auto-versioning:
+      enabled: true                    # Habilitar versionado automático
+      allow-rollback: false           # Permitir rollbacks automáticos (PELIGROSO en producción)
+      check-on-startup: true          # Verificar versión al iniciar la aplicación
+      fail-on-version-mismatch: false # Fallar si hay mismatch de versiones
+      backup-before-rollback: true    # Crear backup antes de rollback (futuro)
+      max-rollback-versions: 3        # Máximo número de versiones para rollback
 
   profiles:
     active: dev
-    
+
   jackson:
     default-property-inclusion: non_null
     serialization:

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.31.xsd">
+
+    <!-- Changeset para eliminar campos innecesarios de la tabla registro -->
+    <changeSet id="08-remove-unnecessary-fields-from-registro" author="ylvaldes">
+        <comment>Eliminar campos precio_sin_descuento y datos_extra que no son esenciales</comment>
+
+        <!-- Eliminar columnas si existen -->
+        <sql>
+            ALTER TABLE registro DROP COLUMN IF EXISTS precio_sin_descuento;
+            ALTER TABLE registro DROP COLUMN IF EXISTS datos_extra;
+        </sql>
+        
+        <rollback>
+            <addColumn tableName="registro">
+                <column name="precio_sin_descuento" type="double precision">
+                    <constraints nullable="true"/>
+                </column>
+                <column name="datos_extra" type="text">
+                    <constraints nullable="true"/>
+                </column>
+            </addColumn>
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

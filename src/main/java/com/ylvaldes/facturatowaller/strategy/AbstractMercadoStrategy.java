@@ -3,9 +3,14 @@ package com.ylvaldes.facturatowaller.strategy;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ylvaldes.facturatowaller.config.FileStorageProperties;
 import com.ylvaldes.facturatowaller.config.MercadoProperties;
+import com.ylvaldes.facturatowaller.domain.Mercado;
+import com.ylvaldes.facturatowaller.domain.Url;
 import com.ylvaldes.facturatowaller.dto.PdfRequestDto;
 import com.ylvaldes.facturatowaller.dto.ProcessingResultDto;
 import com.ylvaldes.facturatowaller.dto.RegistroDto;
+import com.ylvaldes.facturatowaller.repository.MercadoRepository;
+import com.ylvaldes.facturatowaller.repository.UrlRepository;
+import com.ylvaldes.facturatowaller.service.RegistroService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.poi.ss.usermodel.*;
@@ -20,8 +25,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.time.Duration;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -35,10 +43,13 @@ public abstract class AbstractMercadoStrategy implements MercadoProcessingStrate
     protected final ObjectMapper objectMapper;
     protected final MercadoProperties mercadoProperties;
     protected final FileStorageProperties fileStorageProperties;
+    protected final MercadoRepository mercadoRepository;
+    protected final UrlRepository urlRepository;
+    protected final RegistroService registroService;
 
     // Campo para almacenar los registros procesados
-    protected List<RegistroDto> processedRegistros;
-    
+    protected List<RegistroDto> processedRegistros = new ArrayList<>();
+
     @Override
     public String downloadPdf(PdfRequestDto request) {
         try {
@@ -455,30 +466,212 @@ public abstract class AbstractMercadoStrategy implements MercadoProcessingStrate
         return processedRegistros;
     }
 
+
+
     /**
-     * Convierte productos a registros para base de datos
+     * Convierte los productos extraídos del PDF a registros en la base de datos
+     * Método común para todas las estrategias de mercado
      */
     protected void convertProductosToRegistros(List<ProcessingResultDto.ProductoDto> productos, PdfRequestDto request) {
         if (productos == null || productos.isEmpty()) {
-            this.processedRegistros = List.of();
+            log.warn("No hay productos para convertir a registros en {}", getMercadoName());
             return;
         }
 
-        this.processedRegistros = productos.stream()
-                .map(producto -> {
-                    RegistroDto registro = new RegistroDto();
-                    registro.setImporte(producto.getImporte() != null ? producto.getImporte() : producto.getPrecioTotal());
-                    registro.setMoneda(producto.getMoneda() != null ? producto.getMoneda() : "UYU");
-                    registro.setCategoria(producto.getCategoria());
-                    registro.setFecha(LocalDateTime.now()); // Fecha actual del procesamiento
-                    registro.setDescripcion(producto.getDescripcion());
-                    registro.setBeneficiario(producto.getBeneficiario() != null ? producto.getBeneficiario() : getMercadoName().toUpperCase());
-                    registro.setDireccion(producto.getDireccion() != null ? producto.getDireccion() : "Uruguay");
-                    return registro;
-                })
-                .toList();
+        try {
+            log.info("Iniciando conversión de {} productos a registros para {}", productos.size(), getMercadoName());
 
-        log.info("Convertidos {} productos a registros para base de datos", this.processedRegistros.size());
+            // Diagnóstico temporal
+            diagnosticarBusquedaUrl(request);
+
+            // Buscar el mercado por nombre
+            Mercado mercado = mercadoRepository.findByNombreIgnoreCase(getMercadoName())
+                .orElseThrow(() -> new RuntimeException("Mercado no encontrado: " + getMercadoName()));
+
+            // Buscar la URL si existe
+            Url url = null;
+            if (request.getRut() != null && request.getSerie() != null && request.getNumero() != null) {
+                try {
+                    Long rutLong = Long.parseLong(request.getRut());
+                    log.debug("Buscando URL para {}: RUT={}, Serie='{}', Numero='{}'",
+                        getMercadoName(), rutLong, request.getSerie(), request.getNumero());
+
+                    url = urlRepository.findByRutAndSerieAndNumero(rutLong, request.getSerie(), request.getNumero())
+                        .orElse(null);
+
+                    if (url != null) {
+                        log.info("URL encontrada para {}: ID={}, URL={}", getMercadoName(), url.getId(), url.getUrl());
+                    } else {
+                        log.warn("No se encontró URL para {}: RUT={}, Serie='{}', Numero='{}'",
+                            getMercadoName(), rutLong, request.getSerie(), request.getNumero());
+                    }
+                } catch (NumberFormatException e) {
+                    log.warn("Error al convertir RUT '{}' a número en {}: {}", request.getRut(), getMercadoName(), e.getMessage());
+                }
+            } else {
+                log.warn("Datos incompletos para buscar URL en {}: RUT={}, Serie={}, Numero={}",
+                    getMercadoName(), request.getRut(), request.getSerie(), request.getNumero());
+            }
+
+            // Convertir productos a DTOs de registro
+            List<RegistroDto> registroDtos = new ArrayList<>();
+            String excelFileName = generateExcelFileName(request); // Generar nombre del archivo Excel
+
+            for (ProcessingResultDto.ProductoDto producto : productos) {
+                RegistroDto registroDto = new RegistroDto();
+
+                // Mapear campos básicos (compatibilidad con Excel original)
+                registroDto.setImporte(producto.getImporte() != null ? producto.getImporte() : producto.getPrecioTotal());
+                registroDto.setMoneda(producto.getMoneda() != null ? producto.getMoneda() : "UYU");
+                registroDto.setCategoria(producto.getCategoria() != null ? producto.getCategoria() : "OTROS");
+                registroDto.setDescripcion(producto.getDescripcion() != null ? producto.getDescripcion() : "Sin descripción");
+                registroDto.setBeneficiario(producto.getBeneficiario() != null ? producto.getBeneficiario() : "FAMILIA");
+                registroDto.setDireccion(producto.getDireccion() != null ? producto.getDireccion() : "Uruguay");
+
+                // Mapear campos adicionales del producto
+                registroDto.setCodigoProducto(producto.getCodigo());
+                registroDto.setDescripcionCompleta(producto.getDescripcionCompleta());
+                registroDto.setCantidad(producto.getCantidad());
+                registroDto.setPrecioUnitario(producto.getPrecioUnitario());
+                registroDto.setPrecioTotal(producto.getPrecioTotal());
+                registroDto.setUnidadMedida(producto.getUnidadMedida());
+
+                // Información de procesamiento
+                registroDto.setArchivoExcelGenerado(excelFileName);
+                registroDto.setFechaProcesamiento(LocalDateTime.now());
+
+                // Convertir fecha de String a LocalDateTime
+                if (producto.getFecha() != null && !producto.getFecha().isEmpty()) {
+                    try {
+                        // Intentar parsear diferentes formatos de fecha
+                        LocalDateTime fechaProducto = parseFechaProducto(producto.getFecha());
+                        registroDto.setFecha(fechaProducto);
+                    } catch (Exception e) {
+                        log.warn("Error al parsear fecha '{}' en {}, usando fecha actual: {}",
+                            producto.getFecha(), getMercadoName(), e.getMessage());
+                        registroDto.setFecha(LocalDateTime.now());
+                    }
+                } else {
+                    registroDto.setFecha(LocalDateTime.now());
+                }
+
+                // Asignar relaciones
+                if (url != null) {
+                    registroDto.setIdUrl(url.getId());
+                    log.debug("Asignado ID URL {} al registro del producto: {}", url.getId(), producto.getCodigo());
+                } else {
+                    log.debug("URL es null, no se asigna ID URL al registro del producto: {}", producto.getCodigo());
+                }
+                registroDto.setIdMercado(mercado.getId());
+
+                registroDtos.add(registroDto);
+            }
+
+            // Guardar registros en lote
+            List<Long> savedIds = registroService.createBatch(registroDtos);
+            log.info("Guardados {} registros en la base de datos para {}: {}",
+                savedIds.size(), getMercadoName(), savedIds);
+
+        } catch (Exception e) {
+            log.error("Error al convertir productos a registros para {}: {}", getMercadoName(), e.getMessage(), e);
+            // No lanzar excepción para no interrumpir el procesamiento del Excel
+        }
+    }
+
+    /**
+     * Parsea diferentes formatos de fecha que pueden venir del PDF
+     */
+    protected LocalDateTime parseFechaProducto(String fechaStr) {
+        if (fechaStr == null || fechaStr.trim().isEmpty()) {
+            return LocalDateTime.now();
+        }
+
+        // Limpiar la fecha
+        fechaStr = fechaStr.trim();
+
+        // Intentar diferentes formatos
+        DateTimeFormatter[] formatters = {
+            DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss"),
+            DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm"),
+            DateTimeFormatter.ofPattern("dd/MM/yyyy"),
+            DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"),
+            DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"),
+            DateTimeFormatter.ofPattern("yyyy-MM-dd")
+        };
+
+        for (DateTimeFormatter formatter : formatters) {
+            try {
+                if (formatter.toString().contains("HH:mm")) {
+                    return LocalDateTime.parse(fechaStr, formatter);
+                } else {
+                    return LocalDate.parse(fechaStr, formatter).atStartOfDay();
+                }
+            } catch (DateTimeParseException e) {
+                // Continuar con el siguiente formato
+            }
+        }
+
+        // Si no se puede parsear, usar fecha actual
+        log.warn("No se pudo parsear la fecha '{}' en {}, usando fecha actual", fechaStr, getMercadoName());
+        return LocalDateTime.now();
+    }
+
+    /**
+     * Método de diagnóstico para verificar datos en la BD
+     */
+    protected void diagnosticarBusquedaUrl(PdfRequestDto request) {
+        try {
+            log.info("=== DIAGNÓSTICO BÚSQUEDA URL ===");
+            log.info("Request - RUT: '{}', Serie: '{}', Numero: '{}'",
+                request.getRut(), request.getSerie(), request.getNumero());
+
+            // Contar total de URLs
+            long totalUrls = urlRepository.count();
+            log.info("Total URLs en BD: {}", totalUrls);
+
+            if (request.getRut() != null) {
+                try {
+                    Long rutLong = Long.parseLong(request.getRut());
+
+                    // Buscar mercados con este RUT
+                    List<Url> urlsPorRut = urlRepository.findAllByIdMercado_Rut(rutLong);
+                    log.info("URLs encontradas para RUT {}: {}", rutLong, urlsPorRut.size());
+
+                    for (Url url : urlsPorRut) {
+                        log.info("  - URL ID: {}, Serie: '{}', Numero: '{}'",
+                            url.getId(),
+                            url.getIdUrlData() != null ? url.getIdUrlData().getSerie() : "null",
+                            url.getIdUrlData() != null ? url.getIdUrlData().getNumero() : "null");
+                    }
+                } catch (NumberFormatException e) {
+                    log.warn("RUT no es numérico: '{}'", request.getRut());
+                }
+            }
+            log.info("=== FIN DIAGNÓSTICO ===");
+        } catch (Exception e) {
+            log.error("Error en diagnóstico: {}", e.getMessage(), e);
+        }
+    }
+
+    /**
+     * Genera el nombre del archivo Excel basado en la información del request
+     */
+    protected String generateExcelFileName(PdfRequestDto request) {
+        try {
+            String mercadoName = getMercadoName().toLowerCase().replace(" ", "_");
+            String timestamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss"));
+
+            if (request.getRut() != null && request.getSerie() != null && request.getNumero() != null) {
+                return String.format("%s_%s_%s_%s_%s.xlsx",
+                    mercadoName, request.getRut(), request.getSerie(), request.getNumero(), timestamp);
+            } else {
+                return String.format("%s_%s.xlsx", mercadoName, timestamp);
+            }
+        } catch (Exception e) {
+            log.warn("Error generando nombre de archivo Excel, usando nombre por defecto: {}", e.getMessage());
+            return String.format("%s_%s.xlsx", getMercadoName().toLowerCase(),
+                LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss")));
+        }
     }
 
     /**

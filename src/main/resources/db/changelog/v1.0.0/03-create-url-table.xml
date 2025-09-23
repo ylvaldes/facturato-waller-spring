@@ -1,0 +1,142 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.20.xsd">
+
+    <!-- Changeset para crear la tabla url -->
+    <changeSet id="03-create-url-sequence" author="ylvaldes">
+        <comment>Crear secuencia para la tabla url</comment>
+        <createSequence sequenceName="url_sequence" 
+                       startValue="10000" 
+                       incrementBy="1" 
+                       dataType="bigint"/>
+        <rollback>
+            <dropSequence sequenceName="url_sequence"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="03-create-url-table" author="ylvaldes">
+        <comment>Crear tabla url para almacenar URLs de facturas</comment>
+        <createTable tableName="url">
+            <!-- Clave primaria -->
+            <column name="id" type="bigint" defaultValueSequenceNext="url_sequence">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            
+            <!-- Campos de negocio -->
+            <column name="url" type="varchar(1000)">
+                <constraints nullable="false" unique="true"/>
+            </column>
+            
+            <column name="status" type="varchar(50)">
+                <constraints nullable="false"/>
+            </column>
+            
+            <!-- Foreign Keys -->
+            <column name="id_mercado_id" type="bigint">
+                <constraints nullable="true"/>
+            </column>
+            
+            <column name="id_url_data_id" type="bigint">
+                <constraints nullable="true" unique="true"/>
+            </column>
+            
+            <!-- Campos de auditoría -->
+            <column name="date_created" type="timestamp with time zone">
+                <constraints nullable="false"/>
+            </column>
+            
+            <column name="last_updated" type="timestamp with time zone">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        
+        <rollback>
+            <dropTable tableName="url"/>
+        </rollback>
+    </changeSet>
+
+    <!-- Crear foreign keys para la tabla url -->
+    <changeSet id="03-create-url-foreign-keys" author="ylvaldes">
+        <comment>Crear foreign keys para la tabla url</comment>
+        
+        <!-- Foreign key hacia mercado -->
+        <addForeignKeyConstraint baseTableName="url" 
+                               baseColumnNames="id_mercado_id"
+                               constraintName="fk_url_mercado"
+                               referencedTableName="mercado"
+                               referencedColumnNames="id"
+                               onDelete="SET NULL"
+                               onUpdate="CASCADE"/>
+        
+        <!-- Foreign key hacia url_data -->
+        <addForeignKeyConstraint baseTableName="url" 
+                               baseColumnNames="id_url_data_id"
+                               constraintName="fk_url_url_data"
+                               referencedTableName="url_data"
+                               referencedColumnNames="id"
+                               onDelete="SET NULL"
+                               onUpdate="CASCADE"/>
+        
+        <rollback>
+            <dropForeignKeyConstraint baseTableName="url" constraintName="fk_url_mercado"/>
+            <dropForeignKeyConstraint baseTableName="url" constraintName="fk_url_url_data"/>
+        </rollback>
+    </changeSet>
+
+    <!-- Crear índices para la tabla url -->
+    <changeSet id="03-create-url-indexes" author="ylvaldes">
+        <comment>Crear índices para optimizar consultas en tabla url</comment>
+        
+        <!-- Índice para URL (ya es único, pero mejora las búsquedas) -->
+        <createIndex tableName="url" indexName="idx_url_url">
+            <column name="url"/>
+        </createIndex>
+        
+        <!-- Índice para status -->
+        <createIndex tableName="url" indexName="idx_url_status">
+            <column name="status"/>
+        </createIndex>
+        
+        <!-- Índice para mercado -->
+        <createIndex tableName="url" indexName="idx_url_mercado">
+            <column name="id_mercado_id"/>
+        </createIndex>
+        
+        <!-- Índice para url_data -->
+        <createIndex tableName="url" indexName="idx_url_url_data">
+            <column name="id_url_data_id"/>
+        </createIndex>
+        
+        <!-- Índice compuesto para consultas por status y mercado -->
+        <createIndex tableName="url" indexName="idx_url_status_mercado">
+            <column name="status"/>
+            <column name="id_mercado_id"/>
+        </createIndex>
+        
+        <rollback>
+            <dropIndex tableName="url" indexName="idx_url_url"/>
+            <dropIndex tableName="url" indexName="idx_url_status"/>
+            <dropIndex tableName="url" indexName="idx_url_mercado"/>
+            <dropIndex tableName="url" indexName="idx_url_url_data"/>
+            <dropIndex tableName="url" indexName="idx_url_status_mercado"/>
+        </rollback>
+    </changeSet>
+
+    <!-- Crear constraint para validar valores del enum Status -->
+    <changeSet id="03-create-url-status-constraint" author="ylvaldes">
+        <comment>Crear constraint para validar valores del enum Status</comment>
+        
+        <sql>
+            ALTER TABLE url ADD CONSTRAINT chk_url_status 
+            CHECK (status IN ('NEW', 'PENDING', 'PROCESSED'));
+        </sql>
+        
+        <rollback>
+            <sql>ALTER TABLE url DROP CONSTRAINT chk_url_status;</sql>
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

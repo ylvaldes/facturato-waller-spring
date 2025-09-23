@@ -3,8 +3,14 @@ package com.ylvaldes.facturatowaller.strategy.impl;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ylvaldes.facturatowaller.config.FileStorageProperties;
 import com.ylvaldes.facturatowaller.config.MercadoProperties;
+import com.ylvaldes.facturatowaller.domain.Mercado;
+import com.ylvaldes.facturatowaller.domain.Url;
 import com.ylvaldes.facturatowaller.dto.PdfRequestDto;
 import com.ylvaldes.facturatowaller.dto.ProcessingResultDto;
+import com.ylvaldes.facturatowaller.dto.RegistroDto;
+import com.ylvaldes.facturatowaller.repository.MercadoRepository;
+import com.ylvaldes.facturatowaller.repository.UrlRepository;
+import com.ylvaldes.facturatowaller.service.RegistroService;
 import com.ylvaldes.facturatowaller.strategy.AbstractMercadoStrategy;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.pdfbox.pdmodel.PDDocument;
@@ -13,8 +19,10 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.WebClient;
 
 import java.io.File;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -31,9 +39,12 @@ public class TataMercadoStrategy extends AbstractMercadoStrategy {
     private static final String MERCADO_NAME = "tata";
     private static final String RUT_TATA = "210003270017";
 
-    public TataMercadoStrategy(WebClient webClient, ObjectMapper objectMapper, 
-                              MercadoProperties mercadoProperties, FileStorageProperties fileStorageProperties) {
-        super(webClient, objectMapper, mercadoProperties, fileStorageProperties);
+    public TataMercadoStrategy(WebClient webClient, ObjectMapper objectMapper,
+                              MercadoProperties mercadoProperties, FileStorageProperties fileStorageProperties,
+                              MercadoRepository mercadoRepository, UrlRepository urlRepository,
+                              RegistroService registroService) {
+        super(webClient, objectMapper, mercadoProperties, fileStorageProperties,
+              mercadoRepository, urlRepository, registroService);
     }
     
     @Override
@@ -495,4 +506,6 @@ public class TataMercadoStrategy extends AbstractMercadoStrategy {
             .processedAt(LocalDateTime.now())
             .build();
     }
+
+
 }
