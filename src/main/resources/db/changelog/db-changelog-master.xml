@@ -28,10 +28,24 @@
 
     <!-- Incluir changesets de la versión 1.1.0 -->
     <include file="db/changelog/v1.1.0/07-enhance-registro-table.xml"/>
+    <include file="db/changelog/v1.1.0/09-migrate-double-to-decimal.xml"/>
 
     <!-- Tag para versión 1.1.0 -->
     <changeSet id="tag-v1.1.0" author="ylvaldes">
         <comment>Tag para versión 1.1.0 - Mejoras en tabla registro para almacenar productos del Excel (optimizada)</comment>
+        <sql>SELECT 1;</sql> <!-- Placeholder para el changeset -->
+    </changeSet>
+
+    <!-- ========================================= -->
+    <!-- VERSIÓN 1.2.0 - Mejoras en tabla url_data -->
+    <!-- ========================================= -->
+
+    <!-- Incluir changesets de la versión 1.2.0 -->
+    <include file="db/changelog/v1.2.0/10-migrate-varchar-to-date.xml"/>
+
+    <!-- Tag para versión 1.2.0 -->
+    <changeSet id="tag-v1.2.0" author="ylvaldes">
+        <comment>Tag para versión 1.2.0 - Mejoras en tabla url_data para almacenar fechas con precisión de DATE</comment>
         <sql>SELECT 1;</sql> <!-- Placeholder para el changeset -->
     </changeSet>
 

@@ -78,10 +78,10 @@ public class MercadoStrategyFactory {
             log.warn("Múltiples estrategias encontradas para RUT {}: {}. Usando la primera: {}",
                     rut,
                     matchingStrategies.stream().map(MercadoProcessingStrategy::getMercadoName).toList(),
-                    matchingStrategies.get(0).getMercadoName());
+                    matchingStrategies.getFirst().getMercadoName());
         }
 
-        return matchingStrategies.get(0);
+        return matchingStrategies.getFirst();
     }
 
     /**
@@ -107,10 +107,10 @@ public class MercadoStrategyFactory {
             return matchingStrategies.stream()
                 .filter(strategy -> strategy.getMercadoName().equalsIgnoreCase(preferredMercado.trim()))
                 .findFirst()
-                .orElse(matchingStrategies.get(0));
+                .orElse(matchingStrategies.getFirst());
         }
 
-        return matchingStrategies.get(0);
+        return matchingStrategies.getFirst();
     }
     
     /**

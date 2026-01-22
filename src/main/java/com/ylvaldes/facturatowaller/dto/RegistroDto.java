@@ -5,6 +5,7 @@ import jakarta.validation.constraints.Size;
 import lombok.Getter;
 import lombok.Setter;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 
@@ -15,7 +16,7 @@ public class RegistroDto {
     private Long id;
 
     @NotNull
-    private Double importe;
+    private BigDecimal importe;
 
     @NotNull
     @Size(max = 255)
@@ -52,9 +53,9 @@ public class RegistroDto {
 
     private Integer cantidad;
 
-    private Double precioUnitario;
+    private BigDecimal precioUnitario;
 
-    private Double precioTotal;
+    private BigDecimal precioTotal;
 
     @Size(max = 20)
     private String unidadMedida;

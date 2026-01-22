@@ -18,6 +18,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.Arrays;
 import java.util.List;
@@ -63,30 +64,30 @@ class RegistroIntegrationTest {
                 .descripcion("Aceite Vegetal")
                 .descripcionCompleta("Aceite Vegetal 900ml Premium")
                 .cantidad(2)
-                .precioUnitario(120.50)
-                .precioTotal(241.00)
+                .precioUnitario(new BigDecimal("120.50"))
+                .precioTotal(new BigDecimal("241.00"))
                 .unidadMedida("U")
                 .categoria("Aceites")
                 .moneda("UYU")
                 .beneficiario("TATA")
                 .direccion("Uruguay")
                 .fecha("22/09/2025 14:30:00")
-                .importe(241.00)
+                .importe(new BigDecimal("241.00"))
                 .build(),
             ProcessingResultDto.ProductoDto.builder()
                 .codigo("TATA_002")
                 .descripcion("Arroz Blanco")
                 .descripcionCompleta("Arroz Blanco Grano Largo 1Kg")
                 .cantidad(1)
-                .precioUnitario(85.00)
-                .precioTotal(85.00)
+                .precioUnitario(new BigDecimal("85.00"))
+                .precioTotal(new BigDecimal("85.00"))
                 .unidadMedida("Kg")
                 .categoria("Cereales")
                 .moneda("UYU")
                 .beneficiario("TATA")
                 .direccion("Uruguay")
                 .fecha("22/09/2025 14:30:00")
-                .importe(85.00)
+                .importe(new BigDecimal("85.00"))
                 .build()
         );
 
@@ -94,16 +95,16 @@ class RegistroIntegrationTest {
             .rut("210003270017")
             .serie("A")
             .numero("001")
-            .total("326.00")
+            .total(new BigDecimal("326.00"))
             .codigoSeguridad("abc123")
             .build();
 
-        // Configurar mocks
+        // Configurar mocks - usar "testa" que es el nombre retornado por getMercadoName()
         Mercado mercado = new Mercado();
         mercado.setId(1L);
-        mercado.setNombre("tata");
+        mercado.setNombre("testa");
         mercado.setRut(210003270017L);
-        when(mercadoRepository.findByNombreIgnoreCase("tata")).thenReturn(Optional.of(mercado));
+        when(mercadoRepository.findByNombreIgnoreCase("testa")).thenReturn(Optional.of(mercado));
 
         Url url = new Url();
         url.setId(100L);
@@ -119,30 +120,30 @@ class RegistroIntegrationTest {
         // Verificar que se llamó al servicio con los datos correctos
         verify(registroService, times(1)).createBatch(argThat(registroDtos -> {
             List<RegistroDto> dtos = (List<RegistroDto>) registroDtos;
-            
+
             // Verificar que se crearon 2 registros
             assertEquals(2, dtos.size());
-            
+
             // Verificar primer registro
             RegistroDto dto1 = dtos.get(0);
             assertEquals("TATA_001", dto1.getCodigoProducto());
             assertEquals("Aceite Vegetal 900ml Premium", dto1.getDescripcionCompleta());
             assertEquals(Integer.valueOf(2), dto1.getCantidad());
-            assertEquals(Double.valueOf(120.50), dto1.getPrecioUnitario());
-            assertEquals(Double.valueOf(241.00), dto1.getPrecioTotal());
+            assertEquals(0, new BigDecimal("120.50").compareTo(dto1.getPrecioUnitario()));
+            assertEquals(0, new BigDecimal("241.00").compareTo(dto1.getPrecioTotal()));
             assertEquals("U", dto1.getUnidadMedida());
             assertEquals(Long.valueOf(100), dto1.getIdUrl());
             assertEquals(Long.valueOf(1), dto1.getIdMercado());
             assertNotNull(dto1.getArchivoExcelGenerado());
             assertNotNull(dto1.getFechaProcesamiento());
-            
+
             // Verificar segundo registro
             RegistroDto dto2 = dtos.get(1);
             assertEquals("TATA_002", dto2.getCodigoProducto());
             assertEquals("Arroz Blanco Grano Largo 1Kg", dto2.getDescripcionCompleta());
             assertEquals(Integer.valueOf(1), dto2.getCantidad());
-            assertEquals(Double.valueOf(85.00), dto2.getPrecioUnitario());
-            assertEquals(Double.valueOf(85.00), dto2.getPrecioTotal());
+            assertEquals(0, new BigDecimal("85.00").compareTo(dto2.getPrecioUnitario()));
+            assertEquals(0, new BigDecimal("85.00").compareTo(dto2.getPrecioTotal()));
             assertEquals("Kg", dto2.getUnidadMedida());
             
             return true;
@@ -157,8 +158,8 @@ class RegistroIntegrationTest {
                 .codigo("TATA_001")
                 .descripcion("Producto Test")
                 .cantidad(1)
-                .precioUnitario(100.0)
-                .precioTotal(100.0)
+                .precioUnitario(new BigDecimal("100.00"))
+                .precioTotal(new BigDecimal("100.00"))
                 .build()
         );
 
@@ -168,11 +169,11 @@ class RegistroIntegrationTest {
             .numero("999")
             .build();
 
-        // Configurar mocks
+        // Configurar mocks - usar "testa" que es el nombre retornado por getMercadoName()
         Mercado mercado = new Mercado();
         mercado.setId(1L);
-        mercado.setNombre("tata");
-        when(mercadoRepository.findByNombreIgnoreCase("tata")).thenReturn(Optional.of(mercado));
+        mercado.setNombre("testa");
+        when(mercadoRepository.findByNombreIgnoreCase("testa")).thenReturn(Optional.of(mercado));
 
         // URL no encontrada
         when(urlRepository.findByRutAndSerieAndNumero(999999999L, "X", "999"))

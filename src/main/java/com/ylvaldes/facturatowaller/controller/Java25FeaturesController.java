@@ -2,7 +2,7 @@ package com.ylvaldes.facturatowaller.controller;
 
 import com.ylvaldes.facturatowaller.dto.PdfRequestDto;
 import com.ylvaldes.facturatowaller.dto.ProcessingResultDto;
-import com.ylvaldes.facturatowaller.service.Java24EnhancedProcessingService;
+import com.ylvaldes.facturatowaller.service.Java25EnhancedProcessingService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -16,25 +16,25 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Controlador que demuestra las nuevas características de Java 24
+ * Controlador que demuestra las nuevas características de Java 25
  * 
  * @author YasmaniLedesmaValdez
  */
 @Slf4j
 @RestController
-@RequestMapping("/java24")
+@RequestMapping("/java25")
 @RequiredArgsConstructor
-@Tag(name = "Java 24 Features", description = "APIs que demuestran las nuevas características de Java 24")
-public class Java24FeaturesController {
+@Tag(name = "Java 25 Features", description = "APIs que demuestran las nuevas características de Java 25")
+public class Java25FeaturesController {
     
-    private final Java24EnhancedProcessingService enhancedService;
+    private final Java25EnhancedProcessingService enhancedService;
     
     /**
      * Demuestra pattern matching mejorado con diferentes tipos de entrada
      */
     @PostMapping("/pattern-matching")
     @Operation(summary = "Pattern Matching Mejorado", 
-               description = "Demuestra el pattern matching mejorado de Java 24 con diferentes tipos de entrada")
+               description = "Demuestra el pattern matching mejorado de Java 25 con diferentes tipos de entrada")
     public ResponseEntity<ProcessingResultDto> demonstratePatternMatching(
             @RequestBody @Parameter(description = "Puede ser PdfRequestDto, String (RUT), Integer o Long") 
             Object request) {
@@ -74,7 +74,7 @@ public class Java24FeaturesController {
      */
     @PostMapping("/structured-concurrency")
     @Operation(summary = "Structured Concurrency", 
-               description = "Demuestra Structured Concurrency de Java 24 (JEP 499)")
+               description = "Demuestra Structured Concurrency de Java 25 (JEP 499)")
     public ResponseEntity<Map<String, Object>> demonstrateStructuredConcurrency(
             @Valid @RequestBody List<PdfRequestDto> requests) {
         
@@ -106,7 +106,7 @@ public class Java24FeaturesController {
      */
     @PostMapping("/stream-gatherers")
     @Operation(summary = "Stream Gatherers", 
-               description = "Demuestra Stream Gatherers de Java 24 (JEP 485)")
+               description = "Demuestra Stream Gatherers de Java 25 (JEP 485)")
     public ResponseEntity<Map<String, Object>> demonstrateStreamGatherers(
             @Valid @RequestBody List<PdfRequestDto> requests) {
         
@@ -131,33 +131,33 @@ public class Java24FeaturesController {
     }
     
     /**
-     * Endpoint informativo sobre las características de Java 24 implementadas
+     * Endpoint informativo sobre las características de Java 25 implementadas
      */
     @GetMapping("/features")
-    @Operation(summary = "Características Java 24", 
-               description = "Lista las características de Java 24 implementadas en este proyecto")
-    public ResponseEntity<Map<String, Object>> getJava24Features() {
+    @Operation(summary = "Características Java 25", 
+               description = "Lista las características de Java 25 implementadas en este proyecto")
+    public ResponseEntity<Map<String, Object>> getJava25Features() {
         
         return ResponseEntity.ok(Map.of(
-            "javaVersion", "24",
+            "javaVersion", "25",
             "implementedFeatures", List.of(
                 Map.of(
                     "jep", "JEP 488",
                     "name", "Primitive Types in Patterns, instanceof, and switch (Second Preview)",
                     "description", "Permite usar tipos primitivos en pattern matching",
-                    "endpoint", "/java24/pattern-matching"
+                    "endpoint", "/java25/pattern-matching"
                 ),
                 Map.of(
                     "jep", "JEP 499", 
                     "name", "Structured Concurrency (Fourth Preview)",
                     "description", "Trata grupos de tareas relacionadas como una unidad de trabajo",
-                    "endpoint", "/java24/structured-concurrency"
+                    "endpoint", "/java25/structured-concurrency"
                 ),
                 Map.of(
                     "jep", "JEP 485",
                     "name", "Stream Gatherers",
                     "description", "Nueva API para operaciones de stream más complejas",
-                    "endpoint", "/java24/stream-gatherers"
+                    "endpoint", "/java25/stream-gatherers"
                 )
             ),
             "permanentFeatures", List.of(
@@ -174,3 +174,4 @@ public class Java24FeaturesController {
         ));
     }
 }
+

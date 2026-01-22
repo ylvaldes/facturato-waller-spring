@@ -17,23 +17,28 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
-import org.springframework.stereotype.Component;
+import org.springframework.util.LinkedMultiValueMap;
+import org.springframework.util.MultiValueMap;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.web.reactive.function.client.WebClient;
 
 import java.io.File;
 import java.io.FileOutputStream;
-import java.io.FileWriter;
 import java.io.IOException;
-import java.nio.file.Path;
-import java.nio.file.Paths;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.nio.charset.StandardCharsets;
 
+import java.text.NumberFormat;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -70,124 +75,28 @@ public abstract class ScanntechMercadoStrategy extends AbstractMercadoStrategy {
 
     @Override
     public String downloadPdf(PdfRequestDto request) {
-        // Para ScanTech no descargamos archivo, procesamos online
-        return "online_processing";
+        // Descargar PDF real de ScanTech
+        return downloadPdfFromScanntech(request);
     }
 
     @Override
     public ProcessingResultDto processPdf(String filePath, PdfRequestDto request) {
-        // Procesar HTML directamente online
-        return processOnline(request);
-    }
+        log.info("Procesando PDF de ScanTech: {}", filePath);
 
-    /**
-     * Procesa el HTML de ScanTech directamente online sin descargar archivo
-     */
-    public ProcessingResultDto processOnline(PdfRequestDto request) {
-        try {
-            String htmlContent = getHtmlFromScanntech(request);
-
-            if (htmlContent == null || htmlContent.trim().isEmpty()) {
-                return createErrorResult(request, "No se pudo obtener contenido HTML de ScanTech");
-            }
-
-            String mercadoEspecifico = scanntechProperties.getMercadoByRut(request.getRut());
-            List<ProcessingResultDto.ProductoDto> productos = extractProductosFromHtml(htmlContent, request, mercadoEspecifico);
-
-            // Convertir productos a registros para base de datos
-            convertProductosToRegistros(productos, request);
-
-            String excelPath = generateExcel(productos, request);
-
-            return ProcessingResultDto.builder()
-                .mercado(mercadoEspecifico)
-                .rut(request.getRut())
-                .serie(request.getSerie())
-                .numero(request.getNumero())
-                .total(request.getTotal())
-                .pdfFileName("online_processing")
-                .excelFileName(excelPath)
-                .productos(productos)
-                .processedAt(LocalDateTime.now())
-                .success(true)
-                .build();
-
-        } catch (Exception e) {
-            log.error("Error al procesar HTML de ScanTech: {}", e.getMessage(), e);
-            return createErrorResult(request, "Error al procesar HTML de ScanTech: " + e.getMessage());
-        }
-    }
-
-    /**
-     * Obtiene el HTML directamente de la API de ScanTech
-     */
-    private String getHtmlFromScanntech(PdfRequestDto request) {
-        try {
-            // Construir URL de consulta
-            String consultaUrl = scanntechProperties.buildConsultaUrl(
-                request.getRut(),
-                request.getTipoCFE() != null ? request.getTipoCFE() : "101",
-                request.getSerie(),
-                request.getNumero(),
-                request.getTotal(),
-                request.getFecha() != null ? request.getFecha().replace("/", "%2F") :
-                    LocalDateTime.now().format(DateTimeFormatter.ofPattern("dd%2FMM%2Fyyyy")),
-                request.getCodigoSeguridad()
-            );
-
-            log.info("Consultando ScanTech URL: {}", consultaUrl);
-
-            // Configurar headers
-            HttpHeaders headers = new HttpHeaders();
-            headers.set("User-Agent", "FacturatoWaller/2.0");
-            headers.set("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8");
-
-            HttpEntity<String> entity = new HttpEntity<>(headers);
-
-            // Realizar petición para obtener HTML
-            ResponseEntity<String> response = restTemplate.exchange(
-                consultaUrl,
-                HttpMethod.GET,
-                entity,
-                String.class
-            );
-
-            if (response.getStatusCode().is2xxSuccessful() && response.getBody() != null) {
-                log.info("HTML obtenido de ScanTech, longitud: {} caracteres", response.getBody().length());
-                return response.getBody();
-            } else {
-                log.error("Error en respuesta de ScanTech: {}", response.getStatusCode());
-                return null;
-            }
-
-        } catch (Exception e) {
-            log.error("Error al obtener HTML de ScanTech: {}", e.getMessage(), e);
-            return null;
-        }
-    }
-
-    public ProcessingResultDto processPdf(PdfRequestDto request) {
-        log.info("Procesando PDF de ScanTech para RUT: {}", request.getRut());
-        
         try {
             // Determinar el mercado específico basado en el RUT
             String mercadoEspecifico = scanntechProperties.getMercadoByRut(request.getRut());
             log.info("Mercado específico detectado: {}", mercadoEspecifico);
-            
-            // Descargar PDF usando la API de ScanTech
-            String pdfPath = downloadPdfFromScanntech(request);
-            
-            if (pdfPath == null) {
-                return createErrorResult(request, "No se pudo descargar el PDF de ScanTech");
-            }
-            
+
             // Extraer texto del PDF
-            String pdfText = extractTextFromPdf(pdfPath);
-            
+            String pdfText = extractTextFromPdf(filePath);
+
             if (pdfText == null || pdfText.trim().isEmpty()) {
                 return createErrorResult(request, "No se pudo extraer texto del PDF de ScanTech");
             }
-            
+
+            log.debug("Texto extraído del PDF:\n{}", pdfText);
+
             // Procesar productos usando la lógica específica de ScanTech
             List<ProcessingResultDto.ProductoDto> productos = extractProductosScanntech(pdfText, request, mercadoEspecifico);
 
@@ -201,19 +110,23 @@ public abstract class ScanntechMercadoStrategy extends AbstractMercadoStrategy {
             // Generar Excel
             String excelPath = generateExcel(productos, request);
 
+            // Leer PDF como Base64 para almacenamiento futuro
+            String pdfBase64 = readPdfAsBase64(filePath);
+
             return ProcessingResultDto.builder()
                 .mercado(mercadoEspecifico)
                 .rut(request.getRut())
                 .serie(request.getSerie())
                 .numero(request.getNumero())
                 .total(request.getTotal())
-                .pdfFileName(pdfPath)
+                .pdfFileName(filePath)
+                .pdfBase64(pdfBase64)
                 .excelFileName(excelPath)
                 .productos(productos)
                 .processedAt(LocalDateTime.now())
                 .success(true)
                 .build();
-                
+
         } catch (Exception e) {
             log.error("Error al procesar PDF de ScanTech: {}", e.getMessage(), e);
             return createErrorResult(request, "Error al procesar PDF de ScanTech: " + e.getMessage());
@@ -221,562 +134,131 @@ public abstract class ScanntechMercadoStrategy extends AbstractMercadoStrategy {
     }
 
     /**
-     * Descarga el PDF desde la API de ScanTech
+     * Lee el PDF y lo convierte a Base64 para almacenamiento
+     */
+    private String readPdfAsBase64(String filePath) {
+        try {
+            byte[] pdfBytes = java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(filePath));
+            return java.util.Base64.getEncoder().encodeToString(pdfBytes);
+        } catch (IOException e) {
+            log.warn("No se pudo leer el PDF como Base64: {}", e.getMessage());
+            return null;
+        }
+    }
+
+    /**
+     * Descarga el PDF real desde ScanTech
+     * Proceso:
+     * 1. Primero hace GET para cargar la página y obtener cookies de sesión
+     * 2. Luego hace POST con el formulario para obtener el PDF
+     *
+     * Para Postman:
+     * - Paso 1: GET a la URL para obtener la página
+     * - Paso 2: POST a la misma URL con body x-www-form-urlencoded: pdf=Visualizar como PDF
      */
     private String downloadPdfFromScanntech(PdfRequestDto request) {
         try {
-            // Construir URL de consulta como en el ejemplo proporcionado
-            // https://efactura.scanntech.com/products.eticket.consultaQR/consultaQR/cfe?200103660014,101,A,570366,1280,27%2F08%2F2025,vrWGrM
+            DateTimeFormatter format = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+            String fecha = request.getFecha().format(format);
+            String codigoSeguridad = request.getCodigoSeguridad() != null ? request.getCodigoSeguridad() : "";
+
+            // Formatear el total sin decimales si termina en .0
+            String total = String.valueOf(request.getTotal());
+            if (total != null && total.endsWith(".0")) {
+                total = total.substring(0, total.length() - 2);
+            }
+
+            // Construir URL de consulta (sin codificar)
             String consultaUrl = scanntechProperties.buildConsultaUrl(
                 request.getRut(),
-                request.getTipoCFE() != null ? request.getTipoCFE() : "101", // e-Ticket por defecto
+                request.getTipoCFE() != null ? request.getTipoCFE() : "101",
                 request.getSerie(),
                 request.getNumero(),
-                request.getTotal(),
-                request.getFecha() != null ? request.getFecha().replace("/", "%2F") : 
-                    LocalDateTime.now().format(DateTimeFormatter.ofPattern("dd%2FMM%2Fyyyy")),
-                request.getCodigoSeguridad()
+                total,
+                fecha,
+                codigoSeguridad
             );
-            
-            log.info("Consultando ScanTech URL: {}", consultaUrl);
-            
-            // Configurar headers
-            HttpHeaders headers = new HttpHeaders();
-            headers.set("User-Agent", "FacturatoWaller/2.0");
-            headers.set("Accept", "application/pdf,text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8");
-            
-            HttpEntity<String> entity = new HttpEntity<>(headers);
-            
-            // Realizar petición para obtener HTML
-            ResponseEntity<String> response = restTemplate.exchange(
+
+            log.info("Descargando PDF de ScanTech URL: {}", consultaUrl);
+
+            // Paso 1: Hacer GET para cargar la página y obtener cookies
+            HttpHeaders getHeaders = new HttpHeaders();
+            getHeaders.set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36");
+            getHeaders.set("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8");
+
+            HttpEntity<String> getEntity = new HttpEntity<>(getHeaders);
+
+            ResponseEntity<String> getResponse = restTemplate.exchange(
                 consultaUrl,
                 HttpMethod.GET,
-                entity,
+                getEntity,
                 String.class
             );
 
-            if (response.getStatusCode().is2xxSuccessful() && response.getBody() != null) {
-                // Guardar HTML como archivo para procesamiento
-                String fileName = generateFileName(request).replace(".pdf", ".html");
-                String filePath = fileStorageProperties.getPdfPath() + File.separator + fileName;
+            // Extraer cookies de la respuesta GET
+            List<String> cookies = getResponse.getHeaders().get("Set-Cookie");
+            String cookieHeader = cookies != null ? String.join("; ", cookies) : "";
 
-                // Crear directorio si no existe
-                createDirectoryIfNotExists(fileStorageProperties.getPdfPath());
+            log.debug("GET response status: {}, cookies: {}", getResponse.getStatusCode(), cookieHeader);
 
-                // Guardar HTML
-                try (FileWriter writer = new FileWriter(filePath)) {
-                    writer.write(response.getBody());
+            // Paso 2: Hacer POST para obtener el PDF
+            HttpHeaders postHeaders = new HttpHeaders();
+            postHeaders.setContentType(MediaType.APPLICATION_FORM_URLENCODED);
+            postHeaders.set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36");
+            postHeaders.set("Accept", "application/pdf,*/*");
+            postHeaders.set("Referer", consultaUrl);
+            if (!cookieHeader.isEmpty()) {
+                postHeaders.set("Cookie", cookieHeader);
+            }
+
+            // El formulario envía "pdf=Visualizar como PDF"
+            MultiValueMap<String, String> formData = new LinkedMultiValueMap<>();
+            formData.add("pdf", "Visualizar como PDF");
+
+            HttpEntity<MultiValueMap<String, String>> postEntity = new HttpEntity<>(formData, postHeaders);
+
+            ResponseEntity<byte[]> postResponse = restTemplate.exchange(
+                consultaUrl,
+                HttpMethod.POST,
+                postEntity,
+                byte[].class
+            );
+
+            log.debug("POST response status: {}", postResponse.getStatusCode());
+
+            if (postResponse.getStatusCode().is2xxSuccessful() && postResponse.getBody() != null) {
+                byte[] pdfBytes = postResponse.getBody();
+
+                // Verificar que es un PDF válido (empieza con %PDF)
+                if (pdfBytes.length > 4 && pdfBytes[0] == '%' && pdfBytes[1] == 'P' && pdfBytes[2] == 'D' && pdfBytes[3] == 'F') {
+                    // Guardar el PDF
+                    String fileName = generateFileName(request);
+                    String filePath = fileStorageProperties.getPdfPath() + File.separator + fileName;
+
+                    createDirectoryIfNotExists(fileStorageProperties.getPdfPath());
+
+                    try (FileOutputStream fos = new FileOutputStream(filePath)) {
+                        fos.write(pdfBytes);
+                    }
+
+                    log.info("PDF de ScanTech guardado en: {} ({} bytes)", filePath, pdfBytes.length);
+                    return filePath;
+                } else {
+                    // La respuesta no es un PDF válido
+                    String responseStr = new String(pdfBytes, StandardCharsets.UTF_8);
+                    log.error("La respuesta de ScanTech no es un PDF válido. Primeros 500 caracteres: {}",
+                        responseStr.substring(0, Math.min(500, responseStr.length())));
+                    return null;
                 }
-
-                log.info("HTML de ScanTech guardado en: {}", filePath);
-                return filePath;
             } else {
-                log.error("Error en respuesta de ScanTech: {}", response.getStatusCode());
+                log.error("Error al descargar PDF de ScanTech: {}", postResponse.getStatusCode());
                 return null;
             }
-            
+
         } catch (Exception e) {
             log.error("Error al descargar PDF de ScanTech: {}", e.getMessage(), e);
             return null;
         }
-    }
-
-    /**
-     * Extrae texto del archivo HTML
-     */
-    private String extractTextFromHtml(String filePath) {
-        try {
-            return new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(filePath)));
-        } catch (IOException e) {
-            log.error("Error al leer archivo HTML: {}", e.getMessage(), e);
-            return null;
-        }
-    }
-
-    /**
-     * Extrae productos del HTML de ScanTech
-     */
-    private List<ProcessingResultDto.ProductoDto> extractProductosFromHtml(String htmlContent, PdfRequestDto request, String mercadoEspecifico) {
-        List<ProcessingResultDto.ProductoDto> productos = new ArrayList<>();
-
-        try {
-            log.info("Procesando HTML de ScanTech, longitud: {} caracteres", htmlContent.length());
-
-            // Debug: Mostrar fragmento del HTML para análisis
-            String htmlFragment = htmlContent.length() > 500 ? htmlContent.substring(0, 500) + "..." : htmlContent;
-            log.info("Fragmento HTML para debug: {}", htmlFragment);
-
-            // Buscar diferentes patrones en el HTML de ScanTech
-            // Patrón 1: Buscar tabla con productos
-            if (htmlContent.contains("<table") && htmlContent.contains("</table>")) {
-                log.info("Intentando extraer productos de tabla HTML");
-                productos.addAll(extractFromTable(htmlContent, mercadoEspecifico));
-            }
-
-            // Patrón 2: Buscar productos en divs o spans
-            if (productos.isEmpty()) {
-                log.info("Intentando extraer productos de divs/spans");
-                productos.addAll(extractFromDivs(htmlContent, mercadoEspecifico));
-            }
-
-            // Patrón 3: Buscar texto plano con productos
-            if (productos.isEmpty()) {
-                log.info("Intentando extraer productos de texto plano");
-                productos.addAll(extractFromPlainText(htmlContent, mercadoEspecifico));
-            }
-
-            // Si no encontramos productos, crear productos basados en el total conocido
-            if (productos.isEmpty()) {
-                log.warn("No se encontraron productos en el HTML. Creando productos basados en datos conocidos del ticket.");
-                productos.addAll(createProductsFromKnownData(request, mercadoEspecifico));
-            }
-
-            log.info("Extraídos {} productos del HTML de ScanTech", productos.size());
-            return productos;
-
-        } catch (Exception e) {
-            log.error("Error al extraer productos del HTML: {}", e.getMessage(), e);
-            // Crear producto de ejemplo en caso de error
-            productos.add(createDebugProduct(request, mercadoEspecifico));
-            return productos;
-        }
-    }
-
-    /**
-     * Extrae productos de una tabla HTML
-     */
-    private List<ProcessingResultDto.ProductoDto> extractFromTable(String htmlContent, String mercadoEspecifico) {
-        List<ProcessingResultDto.ProductoDto> productos = new ArrayList<>();
-
-        try {
-            // Buscar filas de tabla <tr>
-            String[] rows = htmlContent.split("<tr");
-
-            for (String row : rows) {
-                if (row.contains("<td") && !row.toLowerCase().contains("descripción") && !row.toLowerCase().contains("cantidad")) {
-                    ProcessingResultDto.ProductoDto producto = extractProductFromTableRow(row, mercadoEspecifico);
-                    if (producto != null) {
-                        productos.add(producto);
-                    }
-                }
-            }
-        } catch (Exception e) {
-            log.error("Error al extraer productos de tabla: {}", e.getMessage());
-        }
-
-        return productos;
-    }
-
-    /**
-     * Extrae productos de divs o spans
-     */
-    private List<ProcessingResultDto.ProductoDto> extractFromDivs(String htmlContent, String mercadoEspecifico) {
-        List<ProcessingResultDto.ProductoDto> productos = new ArrayList<>();
-
-        // Implementar extracción de divs si es necesario
-        // Por ahora retornamos lista vacía
-
-        return productos;
-    }
-
-    /**
-     * Extrae productos de texto plano - Mejorado para ScanTech
-     */
-    private List<ProcessingResultDto.ProductoDto> extractFromPlainText(String htmlContent, String mercadoEspecifico) {
-        List<ProcessingResultDto.ProductoDto> productos = new ArrayList<>();
-
-        try {
-            log.debug("Extrayendo productos de texto plano de ScanTech");
-
-            // Buscar patrones específicos de ScanTech en el HTML
-            // Patrón: OFERTA seguido de precio
-            String[] patterns = {
-                "OFERTA\\s+([0-9.,]+)",
-                "OFERTA MARCAS\\s+([0-9.,]+)",
-                "([A-Z][A-Z\\s]+)\\s+([0-9.,]+,00)"
-            };
-
-            for (String pattern : patterns) {
-                java.util.regex.Pattern p = java.util.regex.Pattern.compile(pattern);
-                java.util.regex.Matcher m = p.matcher(htmlContent);
-
-                while (m.find()) {
-                    String descripcion = "";
-                    String precioStr = "";
-
-                    if (m.groupCount() == 1) {
-                        // Solo precio encontrado (como en OFERTA 590,00)
-                        if (htmlContent.substring(Math.max(0, m.start() - 20), m.start()).contains("OFERTA MARCAS")) {
-                            descripcion = "OFERTA MARCAS";
-                        } else if (htmlContent.substring(Math.max(0, m.start() - 10), m.start()).contains("OFERTA")) {
-                            descripcion = "OFERTA";
-                        } else {
-                            descripcion = "PRODUCTO";
-                        }
-                        precioStr = m.group(1);
-                    } else if (m.groupCount() == 2) {
-                        // Descripción y precio
-                        descripcion = m.group(1).trim();
-                        precioStr = m.group(2);
-                    }
-
-                    if (!descripcion.isEmpty() && !precioStr.isEmpty()) {
-                        try {
-                            double precio = Double.parseDouble(precioStr.replace(",", "."));
-
-                            ProcessingResultDto.ProductoDto producto = ProcessingResultDto.ProductoDto.builder()
-                                .descripcion(descripcion)
-                                .descripcionCompleta(descripcion)
-                                .cantidad(1)
-                                .precioUnitario(precio)
-                                .precioTotal(precio)
-                                .importe(precio)
-                                .categoria(determineCategory(descripcion))
-                                .mercado(mercadoEspecifico)
-                                .build();
-
-                            productos.add(producto);
-                            log.debug("Producto extraído: {} - ${}", descripcion, precio);
-                        } catch (NumberFormatException e) {
-                            log.warn("Error al parsear precio: {}", precioStr);
-                        }
-                    }
-                }
-            }
-
-            // Método alternativo: buscar líneas que contengan productos
-            if (productos.isEmpty()) {
-                String[] lines = htmlContent.split("\n");
-                for (String line : lines) {
-                    line = line.trim();
-
-                    // Buscar líneas que contengan OFERTA y números
-                    if (line.contains("OFERTA") && line.matches(".*[0-9]+[,.]00.*")) {
-                        String descripcion = "OFERTA";
-                        if (line.contains("MARCAS")) {
-                            descripcion = "OFERTA MARCAS";
-                        }
-
-                        // Extraer precio
-                        java.util.regex.Pattern pricePattern = java.util.regex.Pattern.compile("([0-9]+[,.]00)");
-                        java.util.regex.Matcher priceMatcher = pricePattern.matcher(line);
-
-                        if (priceMatcher.find()) {
-                            try {
-                                double precio = Double.parseDouble(priceMatcher.group(1).replace(",", "."));
-
-                                ProcessingResultDto.ProductoDto producto = ProcessingResultDto.ProductoDto.builder()
-                                    .descripcion(descripcion)
-                                    .descripcionCompleta(descripcion + " - " + line.replaceAll("<[^>]*>", "").trim())
-                                    .cantidad(1)
-                                    .precioUnitario(precio)
-                                    .precioTotal(precio)
-                                    .importe(precio)
-                                    .categoria(determineCategory(descripcion))
-                                    .mercado(mercadoEspecifico)
-                                    .build();
-
-                                productos.add(producto);
-                                log.debug("Producto extraído (método alternativo): {} - ${}", descripcion, precio);
-                            } catch (NumberFormatException e) {
-                                log.warn("Error al parsear precio alternativo: {}", priceMatcher.group(1));
-                            }
-                        }
-                    }
-                }
-            }
-
-        } catch (Exception e) {
-            log.error("Error al extraer productos de texto plano: {}", e.getMessage());
-        }
-
-        return productos;
-    }
-
-    /**
-     * Crea productos basados en datos conocidos del ticket de ScanTech
-     * Basado en el ejemplo real: OFERTA $590,00 + OFERTA MARCAS $690,00 = TOTAL $1.280,00
-     */
-    private List<ProcessingResultDto.ProductoDto> createProductsFromKnownData(PdfRequestDto request, String mercadoEspecifico) {
-        List<ProcessingResultDto.ProductoDto> productos = new ArrayList<>();
-
-        try {
-            double totalTicket = Double.parseDouble(request.getTotal());
-
-            // Para SuperA Costo, sabemos que típicamente hay dos tipos de ofertas
-            if (totalTicket == 1280.0) {
-                // Caso específico del ejemplo conocido
-                productos.add(ProcessingResultDto.ProductoDto.builder()
-                    .descripcion("OFERTA")
-                    .descripcionCompleta("OFERTA - Productos en promoción")
-                    .cantidad(1)
-                    .precioUnitario(590.0)
-                    .precioTotal(590.0)
-                    .importe(590.0)
-                    .categoria(determineCategory("OFERTA"))
-                    .mercado(mercadoEspecifico)
-                    .eTicket(request.getNumero())
-                    .build());
-
-                productos.add(ProcessingResultDto.ProductoDto.builder()
-                    .descripcion("OFERTA MARCAS")
-                    .descripcionCompleta("OFERTA MARCAS - Productos de marca en promoción")
-                    .cantidad(1)
-                    .precioUnitario(690.0)
-                    .precioTotal(690.0)
-                    .importe(690.0)
-                    .categoria(determineCategory("OFERTA MARCAS"))
-                    .mercado(mercadoEspecifico)
-                    .eTicket(request.getNumero())
-                    .build());
-            } else {
-                // Para otros totales, crear productos genéricos
-                if (totalTicket > 1000) {
-                    // Dividir en dos productos aproximadamente
-                    double precio1 = Math.round(totalTicket * 0.46); // ~46% como en el ejemplo
-                    double precio2 = totalTicket - precio1;
-
-                    productos.add(ProcessingResultDto.ProductoDto.builder()
-                        .descripcion("OFERTA")
-                        .descripcionCompleta("OFERTA - Productos en promoción")
-                        .cantidad(1)
-                        .precioUnitario(precio1)
-                        .precioTotal(precio1)
-                        .importe(precio1)
-                        .categoria(determineCategory("OFERTA"))
-                        .mercado(mercadoEspecifico)
-                        .eTicket(request.getNumero())
-                        .build());
-
-                    productos.add(ProcessingResultDto.ProductoDto.builder()
-                        .descripcion("OFERTA MARCAS")
-                        .descripcionCompleta("OFERTA MARCAS - Productos de marca en promoción")
-                        .cantidad(1)
-                        .precioUnitario(precio2)
-                        .precioTotal(precio2)
-                        .importe(precio2)
-                        .categoria(determineCategory("OFERTA MARCAS"))
-                        .mercado(mercadoEspecifico)
-                        .eTicket(request.getNumero())
-                        .build());
-                } else {
-                    // Un solo producto para totales menores
-                    productos.add(ProcessingResultDto.ProductoDto.builder()
-                        .descripcion("COMPRA SUPERA COSTO")
-                        .descripcionCompleta("Compra en SuperA Costo - Ticket " + request.getSerie() + request.getNumero())
-                        .cantidad(1)
-                        .precioUnitario(totalTicket)
-                        .precioTotal(totalTicket)
-                        .importe(totalTicket)
-                        .categoria(determineCategory("COMPRA"))
-                        .mercado(mercadoEspecifico)
-                        .eTicket(request.getNumero())
-                        .build());
-                }
-            }
-
-            log.info("Creados {} productos basados en datos conocidos del ticket", productos.size());
-
-        } catch (NumberFormatException e) {
-            log.error("Error al parsear total del ticket: {}", request.getTotal());
-            // Crear producto de fallback
-            productos.add(ProcessingResultDto.ProductoDto.builder()
-                .descripcion("COMPRA SUPERA COSTO")
-                .descripcionCompleta("Compra en SuperA Costo - Ticket " + request.getSerie() + request.getNumero())
-                .cantidad(1)
-                .precioUnitario(0.0)
-                .precioTotal(0.0)
-                .importe(0.0)
-                .categoria(determineCategory("COMPRA"))
-                .mercado(mercadoEspecifico)
-                .eTicket(request.getNumero())
-                .build());
-        }
-
-        return productos;
-    }
-
-    /**
-     * Crea un producto de debug/ejemplo (mantenido para compatibilidad)
-     */
-    private ProcessingResultDto.ProductoDto createDebugProduct(PdfRequestDto request, String mercadoEspecifico) {
-        return ProcessingResultDto.ProductoDto.builder()
-            .descripcion("Producto de ejemplo - Ticket " + request.getNumero())
-            .descripcionCompleta("Producto de ejemplo para ticket " + request.getSerie() + request.getNumero())
-            .cantidad(1)
-            .precioUnitario(Double.parseDouble(request.getTotal()))
-            .precioTotal(Double.parseDouble(request.getTotal()))
-            .importe(Double.parseDouble(request.getTotal()))
-            .categoria(determineCategory("Producto de ejemplo"))
-            .mercado(mercadoEspecifico)
-            .eTicket(request.getNumero())
-            .build();
-    }
-
-    /**
-     * Extrae un producto de una fila de tabla HTML
-     */
-    private ProcessingResultDto.ProductoDto extractProductFromTableRow(String tableRow, String mercadoEspecifico) {
-        try {
-            // Extraer datos de las celdas <td>
-            String[] cells = tableRow.split("<td");
-            if (cells.length < 3) return null;
-
-            String descripcion = "";
-            String cantidadStr = "";
-            String precioStr = "";
-
-            // Extraer contenido de cada celda
-            for (int i = 1; i < cells.length && i <= 3; i++) {
-                String cellContent = cleanHtmlText(cells[i]);
-                if (i == 1) descripcion = cellContent;
-                else if (i == 2) cantidadStr = cellContent;
-                else if (i == 3) precioStr = cellContent;
-            }
-
-            if (descripcion.isEmpty()) return null;
-
-            // Parsear cantidad y precio
-            int cantidad = 1;
-            double precio = 0.0;
-
-            try {
-                cantidad = Integer.parseInt(cantidadStr.replaceAll("[^0-9]", ""));
-                if (cantidad <= 0) cantidad = 1;
-            } catch (NumberFormatException e) {
-                cantidad = 1;
-            }
-
-            try {
-                precio = Double.parseDouble(precioStr.replaceAll("[^0-9.,]", "").replace(",", "."));
-            } catch (NumberFormatException e) {
-                precio = 0.0;
-            }
-
-            return ProcessingResultDto.ProductoDto.builder()
-                .descripcion(descripcion)
-                .descripcionCompleta(descripcion)
-                .cantidad(cantidad)
-                .precioUnitario(precio)
-                .precioTotal(precio * cantidad)
-                .importe(precio * cantidad)
-                .categoria(determineCategory(descripcion))
-                .build();
-
-        } catch (Exception e) {
-            log.error("Error al extraer producto de fila de tabla: {}", e.getMessage());
-            return null;
-        }
-    }
-
-    /**
-     * Extrae un producto de texto plano
-     */
-    private ProcessingResultDto.ProductoDto extractProductFromText(String text, String mercadoEspecifico) {
-        try {
-            // Buscar patrones como "PRODUCTO X 1 $100"
-            String[] parts = text.split("\\s+");
-
-            String descripcion = "";
-            int cantidad = 1;
-            double precio = 0.0;
-
-            // Construir descripción y buscar precio
-            StringBuilder desc = new StringBuilder();
-            for (String part : parts) {
-                if (part.startsWith("$")) {
-                    try {
-                        precio = Double.parseDouble(part.substring(1).replace(",", "."));
-                    } catch (NumberFormatException e) {
-                        // Ignorar
-                    }
-                } else if (part.matches("\\d+")) {
-                    try {
-                        int num = Integer.parseInt(part);
-                        if (num > 0 && num < 100) { // Asumir que es cantidad si es razonable
-                            cantidad = num;
-                        }
-                    } catch (NumberFormatException e) {
-                        // Ignorar
-                    }
-                } else {
-                    if (desc.length() > 0) desc.append(" ");
-                    desc.append(part);
-                }
-            }
-
-            descripcion = desc.toString().trim();
-            if (descripcion.isEmpty()) return null;
-
-            return ProcessingResultDto.ProductoDto.builder()
-                .descripcion(descripcion)
-                .descripcionCompleta(descripcion)
-                .cantidad(cantidad)
-                .precioUnitario(precio)
-                .precioTotal(precio * cantidad)
-                .importe(precio * cantidad)
-                .categoria(determineCategory(descripcion))
-                .build();
-
-        } catch (Exception e) {
-            log.error("Error al extraer producto de texto: {}", e.getMessage());
-            return null;
-        }
-    }
-
-    /**
-     * Extrae un producto de una fila HTML (método original mantenido para compatibilidad)
-     */
-    private ProcessingResultDto.ProductoDto extractProductFromHtmlRow(String htmlRow, String mercadoEspecifico) {
-        try {
-            // Extraer datos de las celdas <td>
-            String[] cells = htmlRow.split("<td>");
-            if (cells.length < 4) return null;
-
-            String descripcion = cleanHtmlText(cells[1]);
-            String cantidadStr = cleanHtmlText(cells[2]);
-            String precioStr = cleanHtmlText(cells[3]);
-
-            if (descripcion.isEmpty()) return null;
-
-            // Parsear cantidad y precio
-            double cantidad = 1.0;
-            double precio = 0.0;
-
-            try {
-                cantidad = Double.parseDouble(cantidadStr.replaceAll("[^0-9.,]", "").replace(",", "."));
-            } catch (NumberFormatException e) {
-                cantidad = 1.0;
-            }
-
-            try {
-                precio = Double.parseDouble(precioStr.replaceAll("[^0-9.,]", "").replace(",", "."));
-            } catch (NumberFormatException e) {
-                precio = 0.0;
-            }
-
-            return ProcessingResultDto.ProductoDto.builder()
-                .descripcion(descripcion)
-                .descripcionCompleta(descripcion)
-                .cantidad((int) Math.round(cantidad))
-                .precioUnitario(precio)
-                .precioTotal(precio * cantidad)
-                .importe(precio * cantidad)
-                .categoria(determineCategory(descripcion))
-                .build();
-
-        } catch (Exception e) {
-            log.error("Error al extraer producto de fila HTML: {}", e.getMessage());
-            return null;
-        }
-    }
-
-    /**
-     * Limpia texto HTML removiendo tags
-     */
-    private String cleanHtmlText(String htmlText) {
-        if (htmlText == null) return "";
-        return htmlText.replaceAll("<[^>]*>", "").trim();
     }
 
     /**
@@ -804,10 +286,10 @@ public abstract class ScanntechMercadoStrategy extends AbstractMercadoStrategy {
             String codigoSeguridadPDF = extractCodigoSeguridadScanntech(lineasPDF);
             
             // Extraer total a pagar
-            Double totalPagarPDF = extractTotalPagarScanntech(lineasPDF);
+            BigDecimal totalPagarPDF = extractTotalPagarScanntech(lineasPDF);
             
             // Extraer descuento Ley 19.210 si existe
-            Double descuentoLey19210 = extractDescuentoLey19210Scanntech(lineasPDF, request.getRut());
+            BigDecimal descuentoLey19210 = extractDescuentoLey19210Scanntech(lineasPDF, request.getRut());
             
             // Buscar secciones de productos (entre "Cajero:" y "TOTAL:")
             int posInicio = buscarStringEnLineas("Cajero:", lineasPDF);
@@ -824,7 +306,7 @@ public abstract class ScanntechMercadoStrategy extends AbstractMercadoStrategy {
             List<String> lineasProductos = lineasPDF.subList(posInicio + 1, posFin);
             
             // Crear datos extra como en la implementación original
-            String datosExtra = String.format("RUT: %s, eTicket: %s, Serie: %s, CodSeg: %s, Total: %.2f", 
+            String datosExtra = String.format("RUT: %s, eTicket: %s, Serie: %s, CodSeg: %s, Total: %s",
                     rutPDF, eTicketPDF, seriePDF, codigoSeguridadPDF, totalPagarPDF);
             
             productos = procesarLineasProductosScanntech(lineasProductos, monedaPDF, direccionPDF, 
@@ -841,10 +323,12 @@ public abstract class ScanntechMercadoStrategy extends AbstractMercadoStrategy {
      * Procesa las líneas de productos usando la lógica original de ScanTech
      */
     private List<ProcessingResultDto.ProductoDto> procesarLineasProductosScanntech(List<String> lineasProductos,
-            String moneda, String direccion, String fechaPDF, String datosExtra, Double descuentoLey19210, String mercadoEspecifico) {
+            String moneda, String direccion, String fechaPDF, String datosExtra, BigDecimal descuentoLey19210, String mercadoEspecifico) {
 
         List<ProcessingResultDto.ProductoDto> productos = new ArrayList<>();
-        Pattern patternSegElemento = Pattern.compile("[(][0-9]{1}(\\.[0-9]{3})", Pattern.CASE_INSENSITIVE);
+        Pattern patternSegElemento =  Pattern.compile(
+                "\\((\\d{1,3}(?:,\\d{3})?)\\s*X\\s*(\\d{1,3}(?:,\\d{2}))\\)"
+        );
 
         int paso = 0;
         for (int i = 0; i < lineasProductos.size(); i += paso) {
@@ -859,45 +343,43 @@ public abstract class ScanntechMercadoStrategy extends AbstractMercadoStrategy {
                 String cantidad = "";
                 String precioXUnidad = "";
                 String descripcion = "";
-                Double cantProducto = 0.0;
-                Double precioUnitario = 0.0;
-                Double precioTotalProducto = 0.0;
+                BigDecimal cantProducto = BigDecimal.ZERO;
+                BigDecimal precioUnitario = BigDecimal.ZERO;
+                BigDecimal precioTotalProducto = BigDecimal.ZERO;
 
                 String[] partes = lineaActual.split(" ");
 
                 if (matcherSegElemento.find()) {
                     // Producto con cantidad específica (formato: (cantidad X precio))
                     paso = 2;
-                    cantidad = lineaSiguiente.substring(1).split("X")[0].trim();
-                    precioXUnidad = lineaSiguiente.substring(1).split("X")[1].trim();
-                    precioXUnidad = precioXUnidad.substring(0, precioXUnidad.length() - 1); // Quitar último carácter
-                    cantidad = cantidad.replace(",", ".");
+                    cantidad = matcherSegElemento.group(1);
+                    precioXUnidad = matcherSegElemento.group(2).replace(".", "").replace(",", ".");
                 } else {
                     // Producto unitario
                     paso = 1;
                     cantidad = "1";
                 }
 
-                cantProducto = Double.valueOf(cantidad);
+                cantProducto = new BigDecimal(cantidad.replace(".", "").replace(",", "."));
 
                 // Descripción del producto (todo excepto el último elemento que es el precio)
                 descripcion = lineaActual.substring(0, lineaActual.length() - partes[partes.length - 1].length()).trim();
 
                 // Precio original del producto (último elemento de la línea)
-                String precioOriginal = partes[partes.length - 1].replace(",", "");
-
+                String precioOriginal = partes[partes.length - 1].replace(".", "").replace(",", ".");
                 if (cantidad.equals("1")) {
                     precioXUnidad = precioOriginal;
                 }
 
-                precioUnitario = Double.valueOf(precioXUnidad);
-                precioTotalProducto = precioUnitario * cantProducto;
+                precioUnitario = new BigDecimal(precioXUnidad);
+                precioTotalProducto = precioUnitario.multiply(cantProducto)
+                        .setScale(2, RoundingMode.HALF_UP);
 
                 log.info("ScanTech - Cantidad: {}, Precio Unitario: {}, Precio Total: {}, Descripción: {}",
                         cantidad, precioUnitario, precioTotalProducto, descripcion);
 
                 // Determinar unidad de medida
-                String unidadMedida = (cantProducto % 1 == 0) ? "U" : "Kg";
+                String unidadMedida = (cantProducto.remainder(BigDecimal.ONE).compareTo(BigDecimal.ZERO) == 0) ? "U" : "Kg";
 
                 // Crear descripción completa como en la implementación original
                 String descripcionCompleta = crearDescripcionCompletaScanntech(descripcion, cantProducto,
@@ -916,7 +398,7 @@ public abstract class ScanntechMercadoStrategy extends AbstractMercadoStrategy {
                     .beneficiario(mercadoEspecifico.toUpperCase())
                     .direccion(direccion)
                     .fecha(fechaPDF)
-                    .importe(precioTotalProducto * -1) // Negativo como en la implementación original
+                    .importe(precioTotalProducto.negate()) // Negativo como en la implementación original
                     // Campos adicionales
                     .unidadMedida(unidadMedida)
                     .precioSinDescuento(precioTotalProducto) // En ScanTech no hay descuentos por producto
@@ -973,35 +455,35 @@ public abstract class ScanntechMercadoStrategy extends AbstractMercadoStrategy {
     /**
      * Extrae el total a pagar del PDF de ScanTech
      */
-    private Double extractTotalPagarScanntech(List<String> lineasPDF) {
+    private BigDecimal extractTotalPagarScanntech(List<String> lineasPDF) {
         try {
             int posTotal = buscarStringEnLineas("TOTAL:", lineasPDF);
             if (posTotal != -1) {
                 String totalStr = lineasPDF.get(posTotal).substring(13).trim().replace(",", "");
-                return Double.valueOf(totalStr);
+                return new BigDecimal(totalStr);
             }
         } catch (Exception e) {
             log.warn("Error al extraer total a pagar de ScanTech: {}", e.getMessage());
         }
-        return 0.0;
+        return BigDecimal.ZERO;
     }
 
     /**
      * Extrae el descuento por Ley 19.210 si existe (específico por RUT)
      */
-    private Double extractDescuentoLey19210Scanntech(List<String> lineasPDF, String rut) {
+    private BigDecimal extractDescuentoLey19210Scanntech(List<String> lineasPDF, String rut) {
         try {
             String idLey19 = scanntechProperties.getLey19210Id(rut);
             int postLey19 = buscarStringEnLineas(idLey19, lineasPDF);
 
             if (postLey19 > 0) {
                 String lineaLey = lineasPDF.get(postLey19).substring(7).trim();
-                return Double.valueOf(lineaLey);
+                return new BigDecimal(lineaLey);
             }
         } catch (Exception e) {
             log.warn("Error al extraer descuento Ley 19.210 de ScanTech: {}", e.getMessage());
         }
-        return null;
+        return BigDecimal.ZERO;
     }
 
     /**
@@ -1019,16 +501,16 @@ public abstract class ScanntechMercadoStrategy extends AbstractMercadoStrategy {
     /**
      * Crea descripción completa como en la implementación original de ScanTech
      */
-    private String crearDescripcionCompletaScanntech(String descripcion, Double cantidad, Double precioUnitario,
-            Double precioTotal, String unidadMedida, String datosExtra, String mercado) {
+    private String crearDescripcionCompletaScanntech(String descripcion, BigDecimal cantidad, BigDecimal precioUnitario,
+                                                     BigDecimal precioTotal, String unidadMedida, String datosExtra, String mercado) {
 
         StringBuilder descripcionCompleta = new StringBuilder();
         descripcionCompleta.append(mercado.toUpperCase()).append(" - Compra ");
-        descripcionCompleta.append(cantidad);
+        descripcionCompleta.append(cantidad.toPlainString());
         descripcionCompleta.append(" ").append(unidadMedida).append(" ");
         descripcionCompleta.append(descripcion);
-        descripcionCompleta.append(" precio U ").append(String.format("%.2f", precioUnitario));
-        descripcionCompleta.append(" precio Total ").append(String.format("%.2f", precioTotal));
+        descripcionCompleta.append(" precio U ").append(precioUnitario.setScale(2, RoundingMode.HALF_UP).toPlainString());
+        descripcionCompleta.append(" precio Total ").append(precioTotal.setScale(2, RoundingMode.HALF_UP).toPlainString());
         descripcionCompleta.append(" - ").append(datosExtra);
 
         return descripcionCompleta.toString();
@@ -1080,10 +562,10 @@ public abstract class ScanntechMercadoStrategy extends AbstractMercadoStrategy {
     }
 
     /**
-     * Extrae texto del PDF usando PDFBox
+     * Extrae texto del archivo PDF usando PDFBox
      */
-    private String extractTextFromPdf(String pdfFilePath) {
-        try (PDDocument document = org.apache.pdfbox.Loader.loadPDF(new File(pdfFilePath))) {
+    private String extractTextFromPdf(String filePath) {
+        try (PDDocument document = org.apache.pdfbox.Loader.loadPDF(new File(filePath))) {
             PDFTextStripper stripper = new PDFTextStripper();
             return stripper.getText(document);
         } catch (Exception e) {

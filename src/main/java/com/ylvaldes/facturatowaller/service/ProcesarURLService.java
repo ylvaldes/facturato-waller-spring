@@ -2,14 +2,22 @@ package com.ylvaldes.facturatowaller.service;
 
 import com.ylvaldes.facturatowaller.dto.MercadoDto;
 import com.ylvaldes.facturatowaller.dto.Status;
-import com.ylvaldes.facturatowaller.dto.UrlDto;
 import com.ylvaldes.facturatowaller.dto.UrlDataDto;
+import com.ylvaldes.facturatowaller.dto.UrlDto;
+import com.ylvaldes.facturatowaller.dto.UrlFullDto;
 import com.ylvaldes.facturatowaller.exception.NotFoundException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import java.util.Arrays;
 import java.util.List;
 
@@ -56,13 +64,16 @@ public class ProcesarURLService {
         if (!urlService.urlExists(urlInicial)) {
 
             try {
+                BigDecimal montoTotal = new BigDecimal(result.get(4).toString())
+                        .setScale(2, RoundingMode.HALF_UP);
                 //Se crean los datos de la URL
                 UrlDataDto urlDataDTO = new UrlDataDto();
                 urlDataDTO.setTipoCFE(result.get(1));
                 urlDataDTO.setSerie(result.get(2));
                 urlDataDTO.setNumero(result.get(3));
-                urlDataDTO.setMontoTotal(Double.valueOf(result.get(4)));
-                urlDataDTO.setFecha(result.get(5));
+                urlDataDTO.setMontoTotal(montoTotal);
+                // Decodificar la Fecha
+                urlDataDTO.setFecha(parseFecha(result.get(5)));
                 urlDataDTO.setCodigoSeguridad(result.get(6).substring(0, 6));
 
                 Long idUrlData = urlDataService.create(urlDataDTO);
@@ -85,11 +96,13 @@ public class ProcesarURLService {
                 e.getStackTrace();
             }
         } else {
-            Long idUrl = urlService.getByUrl(urlInicial).getId();
+            UrlFullDto urlFullDto = urlService.getByUrl(urlInicial);
+            Long idUrl = urlFullDto.getId();
             respuesta += "[";
             respuesta += "Solicitud Existe: id= " + idUrl;
             respuesta += " ";
             respuesta += " Mercado= " + mercadoDTO.getNombre();
+            respuesta += " Status= " + urlFullDto.getStatus();
             respuesta += "]";
         }
 
@@ -97,4 +110,25 @@ public class ProcesarURLService {
 
         return respuesta;
     }
+
+
+    // Formatos de fecha soportados
+    private static final List<DateTimeFormatter> FORMATTERS = List.of(
+            DateTimeFormatter.ofPattern("yyyyMMdd"),
+            DateTimeFormatter.ofPattern("dd/MM/yyyy")
+    );
+    public static LocalDate parseFecha(String value) {
+        String decoded = URLDecoder.decode(value, StandardCharsets.UTF_8);
+
+        for (DateTimeFormatter formatter : FORMATTERS) {
+            try {
+                return LocalDate.parse(decoded, formatter);
+            } catch (DateTimeParseException ignored) {
+                // seguimos intentando
+            }
+        }
+
+        throw new IllegalArgumentException("Formato de fecha no soportado: " + value);
+    }
+
 }

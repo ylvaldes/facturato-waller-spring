@@ -16,6 +16,7 @@ import org.springframework.data.annotation.CreatedDate;
 import org.springframework.data.annotation.LastModifiedDate;
 import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 
@@ -40,8 +41,8 @@ public class Registro {
     )
     private Long id;
 
-    @Column(nullable = false)
-    private Double importe;
+    @Column(nullable = false, precision = 19, scale = 2)
+    private BigDecimal importe;
 
     @Column(nullable = false)
     private String moneda;
@@ -87,11 +88,11 @@ public class Registro {
     @Column(name = "cantidad")
     private Integer cantidad;
 
-    @Column(name = "precio_unitario")
-    private Double precioUnitario;
+    @Column(name = "precio_unitario", precision = 19, scale = 2)
+    private BigDecimal precioUnitario;
 
-    @Column(name = "precio_total")
-    private Double precioTotal;
+    @Column(name = "precio_total", precision = 19, scale = 2)
+    private BigDecimal precioTotal;
 
     @Column(name = "unidad_medida", length = 20)
     private String unidadMedida;

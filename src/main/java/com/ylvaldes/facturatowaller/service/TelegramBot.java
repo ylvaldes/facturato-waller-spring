@@ -10,6 +10,9 @@ import org.telegram.telegrambots.meta.api.methods.send.SendMessage;
 import org.telegram.telegrambots.meta.api.objects.Update;
 import org.telegram.telegrambots.meta.exceptions.TelegramApiException;
 
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
+
 /**
  * @author YasmaniLedesmaValdez
  * @project telegram-reader
@@ -34,28 +37,35 @@ public class TelegramBot extends TelegramLongPollingBot {
 
     @Override
     public void onUpdateReceived(Update update) {
-        // Se obtiene el mensaje escrito por el usuario
-        final String messageTextReceived = update.getMessage().getText();
+        String messageTextReceived = update.getMessage().getText().trim().replaceAll("\\s+", "");
+        String safeEncoded = messageTextReceived.replace("+", "%2B");
+
         logger.info("Mensaje recibido: {}", messageTextReceived);
 
-        String messageQa = messageTextReceived.replace("%2F", "/");
-        String respuesta = procesarDataService.procesarDatos(messageQa);
-        // Se obtiene el id de chat del usuario
+        // Limpieza y decodificación segura
+        String decodedUrl = "";
+        try {
+            decodedUrl = URLDecoder.decode(safeEncoded, StandardCharsets.UTF_8);
+        } catch (Exception e) {
+            logger.error("Error al decodificar la URL: {}", e.getMessage());
+        }
 
-        final long chatId = update.getMessage().getChatId();
+        // Procesar los datos
+        String respuesta = procesarDataService.procesarDatos(decodedUrl);
 
-        // Se crea un objeto mensaje
+        long chatId = update.getMessage().getChatId();
+
         SendMessage message = new SendMessage();
         message.setChatId(chatId);
         message.setText("Estamos procesando tu " + respuesta);
 
         try {
-            // Se envía el mensaje
             execute(message);
         } catch (TelegramApiException e) {
-            e.printStackTrace();
+            logger.error("Error al enviar el mensaje", e);
         }
     }
+
 
     @Override
     public String getBotUsername() {

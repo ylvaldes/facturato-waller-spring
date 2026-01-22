@@ -1,12 +1,19 @@
 package com.ylvaldes.facturatowaller.dto;
 
+import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
 
 /**
  * DTO para las peticiones de descarga de PDF
@@ -32,13 +39,16 @@ public class PdfRequestDto {
     @NotBlank(message = "Número es obligatorio")
     @JsonProperty("numero")
     private String numero;
-    
-    @NotBlank(message = "Total es obligatorio")
+
+    @NotNull(message = "Total es obligatorio")
+    @DecimalMin(value = "0.00", inclusive = false, message = "Total debe ser mayor a 0")
+    @Digits(integer = 12, fraction = 2, message = "Total debe tener máximo 2 decimales")
     @JsonProperty("total")
-    private String total;
+    private BigDecimal total;
     
     @JsonProperty("fecha")
-    private String fecha;
+    @JsonFormat(pattern = "dd/MM/yyyy")
+    private LocalDate fecha;
     
     @NotBlank(message = "Código de seguridad es obligatorio")
     @JsonProperty("codigoSeguridad")
@@ -50,7 +60,7 @@ public class PdfRequestDto {
     /**
      * Constructor para compatibilidad con código existente
      */
-    public PdfRequestDto(String rut, String serie, String numero, String total, String codigoSeguridad) {
+    public PdfRequestDto(String rut, String serie, String numero, BigDecimal total, String codigoSeguridad) {
         this.rut = rut;
         this.serie = serie;
         this.numero = numero;
@@ -63,7 +73,7 @@ public class PdfRequestDto {
     /**
      * Constructor con fecha
      */
-    public PdfRequestDto(String rut, String serie, String numero, String total, String fecha, String codigoSeguridad) {
+    public PdfRequestDto(String rut, String serie, String numero, BigDecimal total, LocalDate fecha, String codigoSeguridad) {
         this(rut, serie, numero, total, codigoSeguridad);
         this.fecha = fecha;
     }

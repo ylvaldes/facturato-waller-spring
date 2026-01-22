@@ -87,18 +87,17 @@ scanntech:
     el-dorado: "RUT_EL_DORADO"
     mercado-25-agosto: "RUT_25_AGOSTO"
 
-# Configuración de archivos
+# Configuración de archivos (configurable via variables de entorno para Docker)
 file:
   storage:
-    base-path: "./storage"
-    pdf-path: "${file.storage.base-path}/pdfs"
-    excel-path: "${file.storage.base-path}/excel"
-    temp-path: "${file.storage.base-path}/temp"
+    base-path: ${FILE_STORAGE_BASE_PATH:/app/storage}
+    pdf-path: ${FILE_STORAGE_PDF_PATH:${file.storage.base-path}/pdfs}
+    excel-path: ${FILE_STORAGE_EXCEL_PATH:${file.storage.base-path}/excel}
+    temp-path: ${FILE_STORAGE_TEMP_PATH:${file.storage.base-path}/temp}
 
 # Configuración de API externa
 external:
   api:
-
     timeout: 15000  # Reducido para native
     endpoints:
       pending-data: "/api/urls/data"
@@ -116,7 +115,7 @@ logging:
   pattern:
     console: "%d{HH:mm:ss.SSS} [%thread] %-5level %logger{36} - %msg%n"
   file:
-    name: logs/facturato-waller-native.log
+    name: ${LOGGING_FILE_NAME:/app/logs/facturato-waller-native.log}
 
 # Configuración de actuator (mínima para native)
 management:
@@ -155,7 +154,7 @@ info:
     name: "@project.name@"
     version: "@project.version@"
     description: "@project.description@"
-    java-version: "24"
+    java-version: "25"
     spring-boot-version: "@spring-boot.version@"
     build-mode: "native"
     graalvm-version: "${java.vm.version:unknown}"

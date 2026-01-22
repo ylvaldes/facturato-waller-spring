@@ -18,6 +18,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -51,6 +52,10 @@ public class UrlService {
         return urls.stream()
                 .map((url) -> mapToDTOFull(url, new UrlFullDto()))
                 .toList();
+    }
+    public UrlFullDto findByRutAndSerieAndNumero(Long mercadoRut, String UrlDataSerie, String UrlDataNumero) {
+        final Url url = urlRepository.findByIdMercado_RutAndUrlData_SerieAndUrlData_Numero(mercadoRut, UrlDataSerie, UrlDataNumero);
+        return mapToDTOFull(url, new UrlFullDto());
     }
 
     public List<UrlFullDto> findAllNew() {
@@ -120,7 +125,7 @@ public class UrlService {
         urlDTO.setUrl(url.getUrl());
         urlDTO.setStatus(url.getStatus());
         urlDTO.setIdMercado(url.getIdMercado() == null ? null : url.getIdMercado().getId());
-        urlDTO.setIdUrlData(url.getIdUrlData() == null ? null : url.getIdUrlData().getId());
+        urlDTO.setIdUrlData(url.getUrlData() == null ? null : url.getUrlData().getId());
         return urlDTO;
     }
 
@@ -129,7 +134,7 @@ public class UrlService {
         urlDTO.setUrl(url.getUrl());
         urlDTO.setStatus(url.getStatus());
         urlDTO.setMercado(url.getIdMercado() == null ? null : mercadoService.get(url.getIdMercado().getId()));
-        urlDTO.setUrlData(url.getIdUrlData() == null ? null : urlDataService.get(url.getIdUrlData().getId()));
+        urlDTO.setUrlData(url.getUrlData() == null ? null : urlDataService.get(url.getUrlData().getId()));
         return urlDTO;
     }
 
@@ -141,7 +146,7 @@ public class UrlService {
         url.setIdMercado(idMercado);
         final UrlData idUrlData = urlDTO.getIdUrlData() == null ? null : urlDataRepository.findById(urlDTO.getIdUrlData())
                 .orElseThrow(() -> new NotFoundException("idUrlData not found"));
-        url.setIdUrlData(idUrlData);
+        url.setUrlData(idUrlData);
         return url;
     }
 
@@ -191,7 +196,7 @@ public class UrlService {
      * Convierte una entidad Url a PdfRequestDto
      */
     private PdfRequestDto convertToPdfRequestDto(Url url) {
-        UrlData urlData = url.getIdUrlData();
+        UrlData urlData = url.getUrlData();
         Mercado mercado = url.getIdMercado();
 
         return PdfRequestDto.builder()
@@ -199,7 +204,7 @@ public class UrlService {
                 .tipoCFE(urlData.getTipoCFE())
                 .serie(urlData.getSerie())
                 .numero(urlData.getNumero())
-                .total(urlData.getMontoTotal() != null ? urlData.getMontoTotal().toString() : "0")
+                .total(urlData.getMontoTotal() != null ? urlData.getMontoTotal() : BigDecimal.ZERO)
                 .fecha(urlData.getFecha())
                 .codigoSeguridad(urlData.getCodigoSeguridad())
                 .build();

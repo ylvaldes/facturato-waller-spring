@@ -9,6 +9,7 @@ import org.junit.jupiter.api.io.TempDir;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
@@ -33,27 +34,27 @@ class ExcelGenerationTest {
                 .codigo("TATA_ACE_VEG")
                 .descripcion("ACEITE VEGETAL 900ML")
                 .cantidad(1)
-                .precioUnitario(120.50)
-                .precioTotal(120.50)
+                .precioUnitario(new BigDecimal("120.50"))
+                .precioTotal(new BigDecimal("120.50"))
                 .categoria("Aceite")
                 .moneda("UYU")
                 .beneficiario("TATA")
                 .direccion("Uruguay")
                 .fecha("30/08/2025 18:20:00")
-                .importe(120.50)
+                .importe(new BigDecimal("120.50"))
                 .build(),
             ProcessingResultDto.ProductoDto.builder()
                 .codigo("TATA_ARR_BLA")
                 .descripcion("ARROZ BLANCO 1KG")
                 .cantidad(2)
-                .precioUnitario(85.00)
-                .precioTotal(170.00)
+                .precioUnitario(new BigDecimal("85.00"))
+                .precioTotal(new BigDecimal("170.00"))
                 .categoria("Arroz")
                 .moneda("UYU")
                 .beneficiario("TATA")
                 .direccion("Uruguay")
                 .fecha("30/08/2025 18:20:00")
-                .importe(170.00)
+                .importe(new BigDecimal("170.00"))
                 .build()
         );
         
@@ -84,9 +85,9 @@ class ExcelGenerationTest {
                 row.createCell(3).setCellValue(producto.getBeneficiario());
                 row.createCell(4).setCellValue(producto.getDireccion());
                 row.createCell(5).setCellValue(producto.getFecha());
-                row.createCell(6).setCellValue(producto.getImporte());
+                row.createCell(6).setCellValue(producto.getImporte() != null ? producto.getImporte().doubleValue() : 0.0);
             }
-            
+
             // Agregar fila de totales
             Row totalRow = sheet.createRow(rowNum + 1);
             totalRow.createCell(0).setCellValue("UYU");
@@ -95,7 +96,9 @@ class ExcelGenerationTest {
             totalRow.createCell(3).setCellValue("TATA");
             totalRow.createCell(4).setCellValue("Uruguay");
             totalRow.createCell(5).setCellValue(LocalDateTime.now().format(DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss")));
-            totalRow.createCell(6).setCellValue(productos.stream().mapToDouble(ProcessingResultDto.ProductoDto::getImporte).sum());
+            totalRow.createCell(6).setCellValue(productos.stream()
+                .map(p -> p.getImporte() != null ? p.getImporte() : BigDecimal.ZERO)
+                .reduce(BigDecimal.ZERO, BigDecimal::add).doubleValue());
             
             // Guardar archivo
             try (FileOutputStream fileOut = new FileOutputStream(excelPath.toFile())) {
@@ -132,8 +135,9 @@ class ExcelGenerationTest {
             assertEquals("Uruguay", firstProductRow.getCell(4).getStringCellValue());
             assertEquals(120.50, firstProductRow.getCell(6).getNumericCellValue(), 0.01);
             
-            // Verificar fila de totales
-            Row totalRow = sheet.getRow(3); // rowNum + 1
+            // Verificar fila de totales (después de 2 productos en filas 1 y 2, rowNum=3, totalRow está en rowNum+1=4)
+            Row totalRow = sheet.getRow(4); // rowNum + 1 = 3 + 1 = 4
+            assertNotNull(totalRow, "La fila de totales no debe ser null");
             assertEquals("TOTAL", totalRow.getCell(1).getStringCellValue());
             assertEquals(290.50, totalRow.getCell(6).getNumericCellValue(), 0.01); // 120.50 + 170.00
         }

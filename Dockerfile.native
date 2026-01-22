@@ -1,8 +1,8 @@
-# Multi-stage Dockerfile para compilación nativa con Java 24 y GraalVM
+# Multi-stage Dockerfile para compilación nativa con Java 25 y GraalVM
 # Autor: YasmaniLedesmaValdez
 
 # Etapa 1: Compilación nativa
-FROM ghcr.io/graalvm/graalvm-community:24 AS builder
+FROM ghcr.io/graalvm/graalvm-community:25 AS builder
 
 # Instalar herramientas necesarias
 RUN microdnf install -y findutils
@@ -21,12 +21,9 @@ WORKDIR /workspace
 
 # Copiar archivos de configuración de Maven primero (para cache de dependencias)
 COPY pom.xml ./
-COPY mvnw ./
-COPY mvnw.cmd ./
-COPY .mvn .mvn
 
-# Descargar dependencias (se cachea si pom.xml no cambia)
-RUN mvn dependency:go-offline -B
+# Descargar dependencias con reintentos (se cachea si pom.xml no cambia)
+RUN mvn dependency:go-offline -B || mvn dependency:go-offline -B || mvn dependency:go-offline -B
 
 # Copiar código fuente
 COPY src ./src
@@ -52,19 +49,20 @@ FROM registry.access.redhat.com/ubi8/ubi-minimal:latest
 
 # Metadatos
 LABEL maintainer="yasman05@gmail.com"
-LABEL description="FacturatoWaller Spring Boot Native con Java 24"
-LABEL version="1.0.0"
-LABEL java.version="24"
+LABEL description="FacturatoWaller Spring Boot Native con Java 25"
+LABEL version="1.1.0"
+LABEL java.version="25"
 LABEL graalvm.native="true"
 
-# Instalar dependencias mínimas
+# Instalar dependencias mínimas y shadow-utils para useradd
 RUN microdnf install -y \
     ca-certificates \
+    shadow-utils \
     && microdnf clean all \
     && rm -rf /var/cache/yum
 
 # Crear usuario no-root
-RUN adduser --system --group --no-create-home --shell /bin/false spring
+RUN useradd --system --no-create-home --shell /bin/false spring
 
 # Crear directorios necesarios
 RUN mkdir -p /app/storage/pdfs /app/storage/excel /app/storage/temp /app/logs \
@@ -86,6 +84,16 @@ WORKDIR /app
 ENV SPRING_PROFILES_ACTIVE=native
 ENV SERVER_PORT=8081
 ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75.0"
+
+# Variables de entorno para rutas de almacenamiento (configurables via docker-compose)
+ENV FILE_STORAGE_BASE_PATH=/app/storage
+ENV FILE_STORAGE_PDF_PATH=/app/storage/pdfs
+ENV FILE_STORAGE_EXCEL_PATH=/app/storage/excel
+ENV FILE_STORAGE_TEMP_PATH=/app/storage/temp
+ENV LOGGING_FILE_NAME=/app/logs/facturato-waller.log
+
+# Declarar volúmenes para persistencia de datos
+VOLUME ["/app/storage", "/app/logs"]
 
 # Exponer puerto
 EXPOSE 8081

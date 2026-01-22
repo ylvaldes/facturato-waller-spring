@@ -21,7 +21,7 @@ spring:
 
   liquibase:
     change-log: classpath:db/changelog/db-changelog-master.xml
-    enabled: true
+    enabled: false
     drop-first: false
     contexts: dev
     default-schema: public
@@ -98,16 +98,16 @@ scanntech:
   consulta-url: "https://efactura.scanntech.com/products.eticket.consultaQR/consultaQR/cfe"
   mercados:
     supera-costo: "200103660014"  # SuperA Costo
-    el-dorado: "RUT_EL_DORADO"    # RUT pendiente de confirmar
-    mercado-25-agosto: "RUT_25_AGOSTO"  # RUT pendiente de confirmar
+    mercado-25-agosto: "200186660017"  # Auto Servi 25 de Agosto
+    el-dorado: "100004430014"    # El Dorado
 
-# Configuración de archivos
+# Configuración de archivos (configurable via variables de entorno)
 file:
   storage:
-    base-path: "./storage"
-    pdf-path: "${file.storage.base-path}/pdfs"
-    excel-path: "${file.storage.base-path}/excel"
-    temp-path: "${file.storage.base-path}/temp"
+    base-path: ${FILE_STORAGE_BASE_PATH:./storage}
+    pdf-path: ${FILE_STORAGE_PDF_PATH:${file.storage.base-path}/pdfs}
+    excel-path: ${FILE_STORAGE_EXCEL_PATH:${file.storage.base-path}/excel}
+    temp-path: ${FILE_STORAGE_TEMP_PATH:${file.storage.base-path}/temp}
 
 # Configuración de logging
 logging:
@@ -116,7 +116,7 @@ logging:
     org.springframework.web: INFO
   pattern:
   file:
-    name: logs/facturato-waller.log
+    name: ${LOGGING_FILE_NAME:logs/facturato-waller.log}
 
 # Configuración de actuator
 management:
@@ -145,8 +145,8 @@ springdoc:
 
 telegramBot:
   name: "WalletInfo_bot"
-  token: ""
-  owner: ""
+  token: "5439115677:AAG2hYDXtnXOa-R6Yg4xqamXdt-vPOoEHIM"
+  owner: "OwnerId"
 ---
 # Perfil de desarrollo
 spring:
@@ -176,7 +176,12 @@ logging:
   level:
     com.ylvaldes.facturatowaller: INFO
     root: WARN
-    
+  file:
+    name: ${LOGGING_FILE_NAME:/app/logs/facturato-waller.log}
+
 file:
   storage:
-    base-path: "/app/storage"
+    base-path: ${FILE_STORAGE_BASE_PATH:/app/storage}
+    pdf-path: ${FILE_STORAGE_PDF_PATH:${file.storage.base-path}/pdfs}
+    excel-path: ${FILE_STORAGE_EXCEL_PATH:${file.storage.base-path}/excel}
+    temp-path: ${FILE_STORAGE_TEMP_PATH:${file.storage.base-path}/temp}

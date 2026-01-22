@@ -16,6 +16,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.WebClient;
 
 import java.io.File;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -225,18 +227,18 @@ public class DevotoMercadoStrategy extends AbstractMercadoStrategy {
             
             String descripcion = descripcionBuilder.toString().trim();
             Integer cantidad = cantidadStr != null ? Integer.parseInt(cantidadStr) : 1;
-            
-            Double precioUnitario = 0.0;
-            Double precioTotal = 0.0;
-            
+
+            BigDecimal precioUnitario = BigDecimal.ZERO;
+            BigDecimal precioTotal = BigDecimal.ZERO;
+
             if (precios.size() >= 2) {
                 precioUnitario = parsePrice(precios.get(0));
                 precioTotal = parsePrice(precios.get(1));
             } else if (precios.size() == 1) {
                 precioTotal = parsePrice(precios.get(0));
-                precioUnitario = cantidad > 0 ? precioTotal / cantidad : precioTotal;
+                precioUnitario = cantidad > 0 ? precioTotal.divide(BigDecimal.valueOf(cantidad), 2, RoundingMode.HALF_UP) : precioTotal;
             }
-            
+
             return ProcessingResultDto.ProductoDto.builder()
                 .codigo(generateProductCode(descripcion))
                 .descripcion(descripcion)
@@ -279,12 +281,12 @@ public class DevotoMercadoStrategy extends AbstractMercadoStrategy {
     /**
      * Parsea precio desde string con formato uruguayo
      */
-    private Double parsePrice(String priceStr) {
-        if (priceStr == null || priceStr.trim().isEmpty()) return 0.0;
-        
+    private BigDecimal parsePrice(String priceStr) {
+        if (priceStr == null || priceStr.trim().isEmpty()) return BigDecimal.ZERO;
+
         // Formato uruguayo: usar coma como separador decimal
         String cleanPrice = priceStr.replace(".", "").replace(",", ".");
-        return Double.parseDouble(cleanPrice);
+        return new BigDecimal(cleanPrice).setScale(2, RoundingMode.HALF_UP);
     }
     
     /**

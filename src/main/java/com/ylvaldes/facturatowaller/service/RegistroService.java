@@ -93,6 +93,17 @@ public class RegistroService {
         registroDTO.setDireccion(registro.getDireccion());
         registroDTO.setIdUrl(registro.getIdUrl() == null ? null : registro.getIdUrl().getId());
         registroDTO.setIdMercado(registro.getIdMercado() == null ? null : registro.getIdMercado().getId());
+
+        // Mapear campos adicionales v1.1.0
+        registroDTO.setCodigoProducto(registro.getCodigoProducto());
+        registroDTO.setDescripcionCompleta(registro.getDescripcionCompleta());
+        registroDTO.setCantidad(registro.getCantidad());
+        registroDTO.setPrecioUnitario(registro.getPrecioUnitario());
+        registroDTO.setPrecioTotal(registro.getPrecioTotal());
+        registroDTO.setUnidadMedida(registro.getUnidadMedida());
+        registroDTO.setArchivoExcelGenerado(registro.getArchivoExcelGenerado());
+        registroDTO.setFechaProcesamiento(registro.getFechaProcesamiento());
+
         return registroDTO;
     }
 

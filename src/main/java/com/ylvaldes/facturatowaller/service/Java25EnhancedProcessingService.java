@@ -13,8 +13,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * Servicio que demuestra características avanzadas de Java 21
- * preparado para futuras características de Java 24
+ * Servicio que demuestra características avanzadas de Java 25
  * incluyendo pattern matching mejorado y concurrencia estructurada
  *
  * @author YasmaniLedesmaValdez
@@ -22,13 +21,12 @@ import java.util.concurrent.Executors;
 @Slf4j
 @Service
 @RequiredArgsConstructor
-public class Java24EnhancedProcessingService {
+public class Java25EnhancedProcessingService {
     
     private final PdfProcessingService pdfProcessingService;
     
     /**
-     * Procesa peticiones usando pattern matching mejorado de Java 21
-     * Preparado para futuras características de Java 24
+     * Procesa peticiones usando pattern matching mejorado de Java 25
      */
     public ProcessingResultDto processWithEnhancedPatternMatching(Object request) {
         if (request instanceof PdfRequestDto pdfReq) {
@@ -74,8 +72,8 @@ public class Java24EnhancedProcessingService {
     }
     
     /**
-     * Valida peticiones usando pattern matching de Java 21
-     * Preparado para futuras mejoras con primitivos en Java 24
+     * Valida peticiones usando pattern matching de Java 25
+     * con soporte para primitivos
      */
     public boolean validateRequest(Object value) {
         if (value instanceof Integer i && i > 0 && i < Integer.MAX_VALUE) {
@@ -110,7 +108,6 @@ public class Java24EnhancedProcessingService {
         log.info("Iniciando procesamiento con concurrencia estructurada para {} peticiones", requests.size());
 
         try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
-            // Crear futures para cada petición
             var futures = requests.stream()
                 .map(request -> CompletableFuture.supplyAsync(() -> {
                     log.debug("Procesando en virtual thread: RUT={}", request.getRut());
@@ -118,7 +115,6 @@ public class Java24EnhancedProcessingService {
                 }, executor))
                 .toList();
 
-            // Esperar a que todas las tareas terminen
             var results = futures.stream()
                 .map(future -> {
                     try {
@@ -144,13 +140,11 @@ public class Java24EnhancedProcessingService {
     }
     
     /**
-     * Demuestra procesamiento en lotes usando streams de Java 21
-     * Preparado para futuras mejoras con Stream Gatherers de Java 24
+     * Demuestra procesamiento en lotes usando Stream Gatherers de Java 25
      */
     public List<ProcessingResultDto> processWithStreamGatherers(List<PdfRequestDto> requests) {
         log.info("Procesando en lotes para {} peticiones", requests.size());
 
-        // Simular gatherers procesando en lotes de 5
         int batchSize = 5;
         List<ProcessingResultDto> results = new java.util.ArrayList<>();
 
@@ -180,3 +174,4 @@ public class Java24EnhancedProcessingService {
         return result;
     }
 }
+

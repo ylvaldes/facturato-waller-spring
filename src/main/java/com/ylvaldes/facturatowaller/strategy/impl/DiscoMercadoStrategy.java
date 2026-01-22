@@ -16,6 +16,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.WebClient;
 
 import java.io.File;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -124,10 +126,10 @@ public class DiscoMercadoStrategy extends AbstractMercadoStrategy {
         String codigoSeguridadPDF = extractCodigoSeguridad(lineasPDF);
 
         // Extraer total a pagar del PDF
-        Double totalPagarPDF = extractTotalPagar(lineasPDF);
+        BigDecimal totalPagarPDF = extractTotalPagar(lineasPDF);
 
         // Extraer descuento Ley 19.210 si existe
-        Double descuentoLey19210 = extractDescuentoLey19210(lineasPDF);
+        BigDecimal descuentoLey19210 = extractDescuentoLey19210(lineasPDF);
 
         // Buscar secciones específicas como en la implementación original
         int posInicio = buscarString("MONTOCANTIDAD", lineasPDF);
@@ -144,8 +146,8 @@ public class DiscoMercadoStrategy extends AbstractMercadoStrategy {
         List<String> lineasProductos = lineasPDF.subList(posInicio + 1, posFin);
 
         // Crear datos extra como en la implementación original
-        String datosExtra = String.format("RUT: %s, eTicket: %s, Serie: %s, CodSeg: %s, Total: %.2f",
-                rutPDF, eTicketPDF, seriePDF, codigoSeguridadPDF, totalPagarPDF);
+        String datosExtra = String.format("RUT: %s, eTicket: %s, Serie: %s, CodSeg: %s, Total: %s",
+                rutPDF, eTicketPDF, seriePDF, codigoSeguridadPDF, totalPagarPDF.setScale(2, RoundingMode.HALF_UP).toPlainString());
 
         for (String lineaProducto : lineasProductos) {
             if (lineaProducto.trim().isEmpty()) continue;
@@ -183,8 +185,8 @@ public class DiscoMercadoStrategy extends AbstractMercadoStrategy {
      * Procesa una línea de producto usando la lógica original de Disco
      */
     private ProcessingResultDto.ProductoDto procesarLineaProducto(String lineaProducto, String moneda,
-            String direccion, String fechaBoleto, String datosExtra, Double descuentoLey19210,
-            String eTicket, String serie, String codigoSeguridad, Double totalPagarPDF) {
+            String direccion, String fechaBoleto, String datosExtra, BigDecimal descuentoLey19210,
+            String eTicket, String serie, String codigoSeguridad, BigDecimal totalPagarPDF) {
         try {
             log.debug("Procesando línea: {}", lineaProducto);
 
@@ -235,18 +237,20 @@ public class DiscoMercadoStrategy extends AbstractMercadoStrategy {
             }
 
             // Convertir a números
-            Double cantidad = Double.parseDouble(cantidadStr.replace(",", "."));
-            Double precioOriginal = precioTotalStr.isEmpty() ? 0.0 : Double.parseDouble(precioTotalStr.replace(",", "."));
-            Double precioDescuento = Double.parseDouble(precioTotalStr.replace(",", "."));
+            BigDecimal cantidad = new BigDecimal(cantidadStr.replace(",", "."));
+            BigDecimal precioOriginal = precioTotalStr.isEmpty() ? BigDecimal.ZERO : new BigDecimal(precioTotalStr.replace(",", "."));
+            BigDecimal precioDescuento = new BigDecimal(precioTotalStr.replace(",", "."));
 
             // Calcular precio unitario
-            Double precioUnitario = cantidad > 0 ? precioOriginal / cantidad : precioOriginal;
+            BigDecimal precioUnitario = cantidad.compareTo(BigDecimal.ZERO) > 0
+                ? precioOriginal.divide(cantidad, 2, RoundingMode.HALF_UP)
+                : precioOriginal;
 
             // Determinar unidad de medida
-            String unidadMedida = (cantidad % 1 == 0) ? "U" : "Kg";
+            String unidadMedida = (cantidad.remainder(BigDecimal.ONE).compareTo(BigDecimal.ZERO) == 0) ? "U" : "Kg";
 
             // Calcular descuento por envases (diferencia entre precio original y con descuento)
-            Double descuentoEnvases = precioOriginal - precioDescuento;
+            BigDecimal descuentoEnvases = precioOriginal.subtract(precioDescuento);
 
             // Crear descripción completa como en la implementación original
             String descripcionCompleta = crearDescripcionCompleta(descripcion, cantidad, precioUnitario,
@@ -257,19 +261,19 @@ public class DiscoMercadoStrategy extends AbstractMercadoStrategy {
                 .descripcion(descripcion)
                 .descripcionCompleta(descripcionCompleta)
                 .cantidad(cantidad.intValue())
-                .precioUnitario(precioUnitario)
-                .precioTotal(precioOriginal) // En Disco, el precio final es el precio con descuento
+                .precioUnitario(precioUnitario.setScale(2, RoundingMode.HALF_UP))
+                .precioTotal(precioOriginal.setScale(2, RoundingMode.HALF_UP))
                 .categoria(determineCategory(descripcion))
                 // Campos para Excel original
                 .moneda(moneda)
                 .beneficiario("FAMILIA")
                 .direccion(direccion)
                 .fecha(fechaBoleto) // Fecha del boleto, no fecha actual
-                .importe(precioDescuento * -1) // Negativo como en la implementación original
+                .importe(precioDescuento.negate().setScale(2, RoundingMode.HALF_UP)) // Negativo como en la implementación original
                 // Campos adicionales extraídos
                 .unidadMedida(unidadMedida)
-                .precioSinDescuento(precioOriginal)
-                .descuentoEnvases(descuentoEnvases > 0 ? descuentoEnvases : null)
+                .precioSinDescuento(precioOriginal.setScale(2, RoundingMode.HALF_UP))
+                .descuentoEnvases(descuentoEnvases.compareTo(BigDecimal.ZERO) > 0 ? descuentoEnvases.setScale(2, RoundingMode.HALF_UP) : null)
                 .descuentoLey19210(descuentoLey19210)
                 .datosExtra(datosExtra)
                 .mercado(MERCADO_NAME.toUpperCase())
@@ -288,9 +292,9 @@ public class DiscoMercadoStrategy extends AbstractMercadoStrategy {
     /**
      * Parsea precio desde string
      */
-    private Double parsePrice(String priceStr) {
-        if (priceStr == null) return 0.0;
-        return Double.parseDouble(priceStr.replace(",", ""));
+    private BigDecimal parsePrice(String priceStr) {
+        if (priceStr == null) return BigDecimal.ZERO;
+        return new BigDecimal(priceStr.replace(",", "")).setScale(2, RoundingMode.HALF_UP);
     }
     
     /**
@@ -423,24 +427,24 @@ public class DiscoMercadoStrategy extends AbstractMercadoStrategy {
     /**
      * Extrae el total a pagar del PDF
      */
-    private Double extractTotalPagar(List<String> lineasPDF) {
+    private BigDecimal extractTotalPagar(List<String> lineasPDF) {
         try {
             int posTotal = buscarString("Pago total", lineasPDF);
             if (posTotal != -1) {
                 String totalStr = lineasPDF.get(posTotal).substring(13).trim();
                 totalStr = totalStr.substring(1, totalStr.length()).trim();
-                return Double.valueOf(totalStr);
+                return new BigDecimal(totalStr).setScale(2, RoundingMode.HALF_UP);
             }
         } catch (Exception e) {
             log.warn("Error al extraer total a pagar: {}", e.getMessage());
         }
-        return 0.0;
+        return BigDecimal.ZERO;
     }
 
     /**
      * Extrae el descuento por Ley 19.210 si existe
      */
-    private Double extractDescuentoLey19210(List<String> lineasPDF) {
+    private BigDecimal extractDescuentoLey19210(List<String> lineasPDF) {
         try {
             int postLey19 = buscarString("Desc. Ley   19210", lineasPDF);
             if (postLey19 == -1) {
@@ -452,7 +456,7 @@ public class DiscoMercadoStrategy extends AbstractMercadoStrategy {
                 int posPeso = lineaLey.indexOf("$");
                 if (posPeso != -1) {
                     String descuentoStr = lineaLey.substring(posPeso + 1).trim();
-                    return Double.valueOf(descuentoStr) * -1; // Negativo como en el original
+                    return new BigDecimal(descuentoStr).negate().setScale(2, RoundingMode.HALF_UP); // Negativo como en el original
                 }
             }
         } catch (Exception e) {
@@ -464,19 +468,19 @@ public class DiscoMercadoStrategy extends AbstractMercadoStrategy {
     /**
      * Crea descripción completa como en la implementación original
      */
-    private String crearDescripcionCompleta(String descripcion, Double cantidad, Double precioUnitario,
-            Double precioDescuento, Double descuentoEnvases, String unidadMedida, String datosExtra) {
+    private String crearDescripcionCompleta(String descripcion, BigDecimal cantidad, BigDecimal precioUnitario,
+            BigDecimal precioDescuento, BigDecimal descuentoEnvases, String unidadMedida, String datosExtra) {
 
         StringBuilder descripcionCompleta = new StringBuilder();
         descripcionCompleta.append(MERCADO_NAME.toUpperCase()+" - Compra ");
-        descripcionCompleta.append(cantidad);
+        descripcionCompleta.append(cantidad.toPlainString());
         descripcionCompleta.append(" ").append(unidadMedida).append(" ");
         descripcionCompleta.append(descripcion);
-        descripcionCompleta.append(" precio U ").append(String.format("%.2f", precioUnitario));
-        descripcionCompleta.append(" precio Total ").append(String.format("%.2f", precioDescuento));
+        descripcionCompleta.append(" precio U ").append(precioUnitario.setScale(2, RoundingMode.HALF_UP).toPlainString());
+        descripcionCompleta.append(" precio Total ").append(precioDescuento.setScale(2, RoundingMode.HALF_UP).toPlainString());
 
-        if (descuentoEnvases > 0) {
-            descripcionCompleta.append(" Descuento de ").append(String.format("%.2f", descuentoEnvases));
+        if (descuentoEnvases.compareTo(BigDecimal.ZERO) > 0) {
+            descripcionCompleta.append(" Descuento de ").append(descuentoEnvases.setScale(2, RoundingMode.HALF_UP).toPlainString());
         }
 
         descripcionCompleta.append(" - ").append(datosExtra);

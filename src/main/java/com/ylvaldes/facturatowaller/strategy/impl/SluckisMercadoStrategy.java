@@ -16,6 +16,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.WebClient;
 
 import java.io.File;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -185,9 +187,11 @@ public class SluckisMercadoStrategy extends AbstractMercadoStrategy {
             if (matcher.find()) {
                 String descripcion = matcher.group(1).trim();
                 Integer cantidad = Integer.parseInt(matcher.group(2));
-                Double precioTotal = parsePrice(matcher.group(3));
-                Double precioUnitario = cantidad > 0 ? precioTotal / cantidad : precioTotal;
-                
+                BigDecimal precioTotal = parsePrice(matcher.group(3));
+                BigDecimal precioUnitario = cantidad > 0
+                    ? precioTotal.divide(BigDecimal.valueOf(cantidad), 2, RoundingMode.HALF_UP)
+                    : precioTotal;
+
                 return ProcessingResultDto.ProductoDto.builder()
                     .codigo(generateProductCode(descripcion))
                     .descripcion(descripcion)
@@ -197,10 +201,10 @@ public class SluckisMercadoStrategy extends AbstractMercadoStrategy {
                     .categoria(determineCategory(descripcion))
                     .build();
             }
-            
+
             // Si no funciona el regex, intentar parsing manual
             return parseProductLineManual(linea);
-            
+
         } catch (Exception e) {
             log.warn("Error al parsear línea de producto de Sluckis: {} - {}", linea, e.getMessage());
             return null;
@@ -243,9 +247,11 @@ public class SluckisMercadoStrategy extends AbstractMercadoStrategy {
             
             String descripcion = descripcionBuilder.toString().trim();
             Integer cantidad = cantidadStr != null ? Integer.parseInt(cantidadStr) : 1;
-            Double precioTotal = parsePrice(precios.get(0));
-            Double precioUnitario = cantidad > 0 ? precioTotal / cantidad : precioTotal;
-            
+            BigDecimal precioTotal = parsePrice(precios.get(0));
+            BigDecimal precioUnitario = cantidad > 0
+                ? precioTotal.divide(BigDecimal.valueOf(cantidad), 2, RoundingMode.HALF_UP)
+                : precioTotal;
+
             return ProcessingResultDto.ProductoDto.builder()
                 .codigo(generateProductCode(descripcion))
                 .descripcion(descripcion)
@@ -288,16 +294,16 @@ public class SluckisMercadoStrategy extends AbstractMercadoStrategy {
     /**
      * Parsea precio desde string con formato uruguayo
      */
-    private Double parsePrice(String priceStr) {
-        if (priceStr == null || priceStr.trim().isEmpty()) return 0.0;
-        
+    private BigDecimal parsePrice(String priceStr) {
+        if (priceStr == null || priceStr.trim().isEmpty()) return BigDecimal.ZERO;
+
         // Remover símbolo de peso si existe
         String cleanPrice = priceStr.replace("$", "").trim();
-        
+
         // Formato uruguayo: usar coma como separador decimal
         cleanPrice = cleanPrice.replace(".", "").replace(",", ".");
-        
-        return Double.parseDouble(cleanPrice);
+
+        return new BigDecimal(cleanPrice).setScale(2, RoundingMode.HALF_UP);
     }
     
     /**

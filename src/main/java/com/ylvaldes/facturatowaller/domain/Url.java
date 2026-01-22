@@ -59,7 +59,7 @@ public class Url {
 
     @OneToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "id_url_data_id", unique = true)
-    private UrlData idUrlData;
+    private UrlData urlData;
 
     @OneToMany(mappedBy = "idUrl")
     private Set<Registro> registros;

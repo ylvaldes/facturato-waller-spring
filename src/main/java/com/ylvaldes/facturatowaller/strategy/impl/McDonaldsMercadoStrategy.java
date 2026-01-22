@@ -16,6 +16,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.WebClient;
 
 import java.io.File;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -134,11 +136,13 @@ public class McDonaldsMercadoStrategy extends AbstractMercadoStrategy {
                 try {
                     Integer cantidad = Integer.parseInt(matcher.group(1));
                     String descripcion = matcher.group(2).trim();
-                    Double precioTotal = parsePrice(matcher.group(3));
-                    
+                    BigDecimal precioTotal = parsePrice(matcher.group(3));
+
                     // Para McDonald's, el precio unitario es igual al total (generalmente cantidad = 1)
-                    Double precioUnitario = cantidad > 0 ? precioTotal / cantidad : precioTotal;
-                    
+                    BigDecimal precioUnitario = cantidad > 0
+                        ? precioTotal.divide(BigDecimal.valueOf(cantidad), 2, RoundingMode.HALF_UP)
+                        : precioTotal;
+
                     ProcessingResultDto.ProductoDto producto = ProcessingResultDto.ProductoDto.builder()
                         .codigo(generateProductCode(descripcion))
                         .descripcion(descripcion)
@@ -164,12 +168,12 @@ public class McDonaldsMercadoStrategy extends AbstractMercadoStrategy {
     /**
      * Parsea precio desde string con formato de McDonald's
      */
-    private Double parsePrice(String priceStr) {
-        if (priceStr == null || priceStr.trim().isEmpty()) return 0.0;
-        
-        // Remover comas y convertir a double
+    private BigDecimal parsePrice(String priceStr) {
+        if (priceStr == null || priceStr.trim().isEmpty()) return BigDecimal.ZERO;
+
+        // Remover comas y convertir a BigDecimal
         String cleanPrice = priceStr.replace(",", "");
-        return Double.parseDouble(cleanPrice);
+        return new BigDecimal(cleanPrice).setScale(2, RoundingMode.HALF_UP);
     }
     
     /**

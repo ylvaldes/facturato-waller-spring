@@ -37,7 +37,7 @@ public class SuperACostoMercadoStrategy extends ScanntechMercadoStrategy {
 
     @Override
     public String getMercadoName() {
-        return "SuperA Costo";
+        return "Super_al_Costo";
     }
 
     @Override
@@ -59,18 +59,18 @@ public class SuperACostoMercadoStrategy extends ScanntechMercadoStrategy {
         
         if (result != null) {
             // Personalizar el resultado para SuperA Costo
-            result.setMercado("SuperA Costo");
+            result.setMercado("Super_al_Costo");
             
             // Actualizar productos con información específica de SuperA Costo
             if (result.getProductos() != null) {
                 result.getProductos().forEach(producto -> {
-                    producto.setBeneficiario("SUPERA COSTO");
-                    producto.setMercado("SuperA Costo");
+                    producto.setBeneficiario("SUPER AL COSTO");
+                    producto.setMercado("Super_al_Costo");
                     
                     // Actualizar descripción completa con marca SuperA Costo
                     if (producto.getDescripcionCompleta() != null) {
                         producto.setDescripcionCompleta(
-                            producto.getDescripcionCompleta().replace("SUPERA-COSTO", "SUPERA COSTO")
+                            producto.getDescripcionCompleta().replace("SUPER_AL_COSTO", "SUPERA COSTO")
                         );
                     }
                 });

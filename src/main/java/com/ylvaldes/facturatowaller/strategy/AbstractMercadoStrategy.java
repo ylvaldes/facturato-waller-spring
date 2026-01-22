@@ -15,12 +15,19 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.poi.ss.usermodel.*;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
+import org.springframework.util.LinkedMultiValueMap;
+import org.springframework.util.MultiValueMap;
+import org.springframework.web.reactive.function.BodyInserters;
+import org.springframework.util.LinkedMultiValueMap;
+import org.springframework.util.MultiValueMap;
+import org.springframework.web.reactive.function.BodyInserters;
 import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
 
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -162,13 +169,15 @@ public abstract class AbstractMercadoStrategy implements MercadoProcessingStrate
      * Realiza petición POST con form-urlencoded
      */
     protected byte[] performFormPostRequest(MercadoProperties.ApiConfig apiConfig, PdfRequestDto request, Duration timeout) {
-        String formData = buildFormData(request);
+        MultiValueMap<String, String> formData = buildFormDataMap(request);
+
+        log.debug("Enviando form data: {}", formData);
 
         var requestSpec = webClient.post()
                 .uri(apiConfig.getUrl())
                 .header("Content-Type", "application/x-www-form-urlencoded")
                 .header("Accept", "application/pdf")
-                .bodyValue(formData);
+                .body(BodyInserters.fromFormData(formData));
 
         // Agregar headers adicionales si existen
         if (apiConfig.getHeaders() != null) {
@@ -185,20 +194,20 @@ public abstract class AbstractMercadoStrategy implements MercadoProcessingStrate
     }
 
     /**
-     * Construye los datos del formulario para Tata
+     * Construye los datos del formulario como MultiValueMap para Tata
      */
-    protected String buildFormData(PdfRequestDto request) {
-        StringBuilder formData = new StringBuilder();
+    protected MultiValueMap<String, String> buildFormDataMap(PdfRequestDto request) {
+        MultiValueMap<String, String> formData = new LinkedMultiValueMap<>();
 
-        formData.append("RUT=").append(request.getRut());
-        formData.append("&TipoCFE=").append(request.getTipoCFE() != null ? request.getTipoCFE() : "101");
-        formData.append("&Serie=").append(request.getSerie());
-        formData.append("&Numero=").append(request.getNumero());
-        formData.append("&Total=").append(request.getTotal());
-        formData.append("&Hash6=").append(request.getCodigoSeguridad());
+        formData.add("RUT", request.getRut());
+        formData.add("TipoCFE", request.getTipoCFE() != null ? request.getTipoCFE() : "101");
+        formData.add("Serie", request.getSerie());
+        formData.add("Numero", request.getNumero());
+        formData.add("Total", String.valueOf(request.getTotal()));
+        formData.add("Hash6", request.getCodigoSeguridad());
 
-        log.debug("Form data construido: {}", formData.toString());
-        return formData.toString();
+        log.debug("Form data construido: {}", formData);
+        return formData;
     }
     
     /**
@@ -231,7 +240,8 @@ public abstract class AbstractMercadoStrategy implements MercadoProcessingStrate
      * Genera el nombre del archivo PDF
      */
     protected String generateFileName(PdfRequestDto request) {
-        return String.format("%s%s%s.pdf", 
+        return String.format("%s_%s_%s_%s.pdf",
+                request.getRut(),
                 request.getTipoCFE() != null ? request.getTipoCFE() : "101",
                 request.getSerie(), 
                 request.getNumero());
@@ -277,7 +287,7 @@ public abstract class AbstractMercadoStrategy implements MercadoProcessingStrate
             Files.createDirectories(excelDir);
 
             // Generar nombre de archivo con timestamp
-            String timestamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss"));
+            String timestamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd"));
             String fileName = String.format("%s_%s_%s_%s_%s.xlsx",
                 getMercadoName(), request.getRut(), request.getSerie(), request.getNumero(), timestamp);
 
@@ -344,7 +354,8 @@ public abstract class AbstractMercadoStrategy implements MercadoProcessingStrate
 
                     // Columna 7: Importe
                     Cell importeCell = row.createCell(7);
-                    importeCell.setCellValue(producto.getImporte() != null ? producto.getImporte() : producto.getPrecioTotal());
+                    BigDecimal importe = producto.getImporte() != null ? producto.getImporte() : producto.getPrecioTotal();
+                    importeCell.setCellValue(importe != null ? importe.doubleValue() : 0.0);
                     importeCell.setCellStyle(currencyStyle);
                 }
 
@@ -389,10 +400,10 @@ public abstract class AbstractMercadoStrategy implements MercadoProcessingStrate
 
                     // Columna 7: Importe total
                     Cell totalImporteCell = totalRow.createCell(7);
-                    double totalImporte = productos.stream()
-                        .mapToDouble(p -> p.getImporte() != null ? p.getImporte() : p.getPrecioTotal())
-                        .sum();
-                    totalImporteCell.setCellValue(totalImporte);
+                    BigDecimal totalImporte = productos.stream()
+                        .map(p -> p.getImporte() != null ? p.getImporte() : (p.getPrecioTotal() != null ? p.getPrecioTotal() : BigDecimal.ZERO))
+                        .reduce(BigDecimal.ZERO, BigDecimal::add);
+                    totalImporteCell.setCellValue(totalImporte.doubleValue());
                     totalImporteCell.setCellStyle(currencyStyle);
                 }
 
@@ -480,9 +491,6 @@ public abstract class AbstractMercadoStrategy implements MercadoProcessingStrate
 
         try {
             log.info("Iniciando conversión de {} productos a registros para {}", productos.size(), getMercadoName());
-
-            // Diagnóstico temporal
-            diagnosticarBusquedaUrl(request);
 
             // Buscar el mercado por nombre
             Mercado mercado = mercadoRepository.findByNombreIgnoreCase(getMercadoName())
@@ -640,8 +648,8 @@ public abstract class AbstractMercadoStrategy implements MercadoProcessingStrate
                     for (Url url : urlsPorRut) {
                         log.info("  - URL ID: {}, Serie: '{}', Numero: '{}'",
                             url.getId(),
-                            url.getIdUrlData() != null ? url.getIdUrlData().getSerie() : "null",
-                            url.getIdUrlData() != null ? url.getIdUrlData().getNumero() : "null");
+                            url.getUrlData() != null ? url.getUrlData().getSerie() : "null",
+                            url.getUrlData() != null ? url.getUrlData().getNumero() : "null");
                     }
                 } catch (NumberFormatException e) {
                     log.warn("RUT no es numérico: '{}'", request.getRut());

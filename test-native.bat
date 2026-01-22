@@ -71,13 +71,13 @@ if errorlevel 1 (
 )
 echo ✅ Info endpoint OK
 
-echo 📋 Probando Java 24 features endpoint...
-curl -s http://localhost:8081/api/v1/java24/features | findstr "javaVersion" >nul
+echo 📋 Probando Java 25 features endpoint...
+curl -s http://localhost:8081/api/v1/java25/features | findstr "javaVersion" >nul
 if errorlevel 1 (
-    echo ❌ Java 24 features endpoint falló
+    echo ❌ Java 25 features endpoint falló
     goto cleanup
 )
-echo ✅ Java 24 features endpoint OK
+echo ✅ Java 25 features endpoint OK
 
 echo 📋 Probando Swagger UI...
 curl -s http://localhost:8081/api/v1/swagger-ui.html >nul
@@ -87,11 +87,11 @@ if errorlevel 1 (
 )
 echo ✅ Swagger UI OK
 
-REM Probar características de Java 24
-echo 🧪 Probando características específicas de Java 24...
+REM Probar características de Java 25
+echo 🧪 Probando características específicas de Java 25...
 
 echo 📋 Probando pattern matching mejorado...
-curl -s -X POST -H "Content-Type: application/json" -d "\"123456789012\"" http://localhost:8081/api/v1/java24/pattern-matching | findstr "success" >nul
+curl -s -X POST -H "Content-Type: application/json" -d "\"123456789012\"" http://localhost:8081/api/v1/java25/pattern-matching | findstr "success" >nul
 if errorlevel 1 (
     echo ❌ Pattern matching falló
 ) else (
@@ -99,7 +99,7 @@ if errorlevel 1 (
 )
 
 echo 📋 Probando validación con primitivos...
-curl -s -X POST -H "Content-Type: application/json" -d "42" http://localhost:8081/api/v1/java24/validate | findstr "isValid" >nul
+curl -s -X POST -H "Content-Type: application/json" -d "42" http://localhost:8081/api/v1/java25/validate | findstr "isValid" >nul
 if errorlevel 1 (
     echo ❌ Validación con primitivos falló
 ) else (
@@ -118,12 +118,12 @@ echo 🎉 ¡Todas las pruebas pasaron exitosamente!
 echo 📊 Resumen:
 echo    ✅ Aplicación nativa funciona correctamente
 echo    ✅ Endpoints principales responden
-echo    ✅ Características de Java 24 implementadas
+echo    ✅ Características de Java 25 implementadas
 echo    ✅ Rendimiento verificado
 echo.
 echo 🌐 Aplicación disponible en: http://localhost:8081/api/v1
 echo 📚 Swagger UI: http://localhost:8081/api/v1/swagger-ui.html
-echo 🔧 Java 24 Features: http://localhost:8081/api/v1/java24/features
+echo 🔧 Java 25 Features: http://localhost:8081/api/v1/java25/features
 echo.
 echo Presiona cualquier tecla para detener la aplicación...
 pause >nul

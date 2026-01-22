@@ -65,12 +65,12 @@ test_endpoints() {
         return 1
     fi
     
-    # Test Java 24 features endpoint
-    echo "📋 Probando Java 24 features endpoint..."
-    if curl -s http://localhost:8081/api/v1/java24/features | grep -q "javaVersion"; then
-        echo "✅ Java 24 features endpoint OK"
+    # Test Java 25 features endpoint
+    echo "📋 Probando Java 25 features endpoint..."
+    if curl -s http://localhost:8081/api/v1/java25/features | grep -q "javaVersion"; then
+        echo "✅ Java 25 features endpoint OK"
     else
-        echo "❌ Java 24 features endpoint falló"
+        echo "❌ Java 25 features endpoint falló"
         return 1
     fi
     
@@ -86,39 +86,39 @@ test_endpoints() {
     echo "✅ Todos los endpoints básicos funcionan correctamente"
 }
 
-# Función para probar características de Java 24
-test_java24_features() {
-    echo "🧪 Probando características específicas de Java 24..."
-    
+# Función para probar características de Java 25
+test_java25_features() {
+    echo "🧪 Probando características específicas de Java 25..."
+
     # Test pattern matching
     echo "📋 Probando pattern matching mejorado..."
     response=$(curl -s -X POST \
         -H "Content-Type: application/json" \
         -d '"123456789012"' \
-        http://localhost:8081/api/v1/java24/pattern-matching)
-    
+        http://localhost:8081/api/v1/java25/pattern-matching)
+
     if echo "$response" | grep -q "success"; then
         echo "✅ Pattern matching OK"
     else
         echo "❌ Pattern matching falló"
         echo "Respuesta: $response"
     fi
-    
+
     # Test validation with primitives
     echo "📋 Probando validación con primitivos..."
     response=$(curl -s -X POST \
         -H "Content-Type: application/json" \
         -d '42' \
-        http://localhost:8081/api/v1/java24/validate)
-    
+        http://localhost:8081/api/v1/java25/validate)
+
     if echo "$response" | grep -q "isValid"; then
         echo "✅ Validación con primitivos OK"
     else
         echo "❌ Validación con primitivos falló"
         echo "Respuesta: $response"
     fi
-    
-    echo "✅ Características de Java 24 funcionan correctamente"
+
+    echo "✅ Características de Java 25 funcionan correctamente"
 }
 
 # Función para medir rendimiento
@@ -174,7 +174,7 @@ trap cleanup EXIT INT TERM
 # Esperar a que la aplicación inicie y probar
 if check_app_health; then
     test_endpoints
-    test_java24_features
+    test_java25_features
     measure_performance
     
     echo ""
@@ -182,12 +182,12 @@ if check_app_health; then
     echo "📊 Resumen:"
     echo "   ✅ Aplicación nativa funciona correctamente"
     echo "   ✅ Endpoints principales responden"
-    echo "   ✅ Características de Java 24 implementadas"
+    echo "   ✅ Características de Java 25 implementadas"
     echo "   ✅ Rendimiento medido"
     echo ""
     echo "🌐 Aplicación disponible en: http://localhost:8081/api/v1"
     echo "📚 Swagger UI: http://localhost:8081/api/v1/swagger-ui.html"
-    echo "🔧 Java 24 Features: http://localhost:8081/api/v1/java24/features"
+    echo "🔧 Java 25 Features: http://localhost:8081/api/v1/java25/features"
     echo ""
     echo "Presiona Ctrl+C para detener la aplicación..."
     

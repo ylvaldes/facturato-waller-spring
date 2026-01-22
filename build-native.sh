@@ -1,7 +1,8 @@
 #!/bin/bash
 
-# Script para compilación nativa de facturato-waller-spring con Java 24 y GraalVM
+# Script para compilación nativa de facturato-waller-spring con GraalVM
 # Autor: YasmaniLedesmaValdez
+# Nota: Para imagen Docker con Java 25, usar docker-build-native.sh
 
 set -e
 
@@ -9,11 +10,11 @@ echo "🚀 Iniciando compilación nativa de facturato-waller-spring"
 echo "📋 Java Version: $(java -version 2>&1 | head -n 1)"
 echo "📋 Maven Version: $(mvn -version | head -n 1)"
 
-# Verificar que estamos usando Java 24
+# Verificar que estamos usando Java 21+
 JAVA_VERSION=$(java -version 2>&1 | head -n 1 | cut -d'"' -f2 | cut -d'.' -f1)
-if [ "$JAVA_VERSION" != "24" ]; then
-    echo "❌ Error: Se requiere Java 24. Versión actual: $JAVA_VERSION"
-    echo "💡 Asegúrate de tener GraalVM JDK 24 instalado y configurado en JAVA_HOME"
+if [ "$JAVA_VERSION" -lt "21" ]; then
+    echo "❌ Error: Se requiere Java 21 o superior. Versión actual: $JAVA_VERSION"
+    echo "💡 Asegúrate de tener GraalVM JDK 21+ instalado y configurado en JAVA_HOME"
     exit 1
 fi
 
@@ -35,7 +36,7 @@ echo "📦 Compilando aplicación Java..."
 mvn package -DskipTests -Pnative
 
 # Verificar que el JAR se creó correctamente
-if [ ! -f "target/facturato-waller-spring-1.0.0.jar" ]; then
+if [ ! -f "target/facturato-waller-spring-1.1.0.jar" ]; then
     echo "❌ Error: JAR no encontrado en target/"
     exit 1
 fi

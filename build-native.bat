@@ -1,17 +1,18 @@
 @echo off
-REM Script para compilación nativa de facturato-waller-spring con Java 24 y GraalVM
+REM Script para compilación nativa de facturato-waller-spring con GraalVM
 REM Autor: YasmaniLedesmaValdez
+REM Nota: Para imagen Docker con Java 25, usar docker-build-native.bat
 
 setlocal enabledelayedexpansion
 
 echo 🚀 Iniciando compilación nativa de facturato-waller-spring
 
-REM Verificar Java 24
+REM Verificar Java 21+
 echo 📋 Verificando versión de Java...
-java -version 2>&1 | findstr "24" >nul
+java -version 2>&1 | findstr /R "21 22 23 24 25" >nul
 if errorlevel 1 (
-    echo ❌ Error: Se requiere Java 24
-    echo 💡 Asegúrate de tener GraalVM JDK 24 instalado y configurado en JAVA_HOME
+    echo ❌ Error: Se requiere Java 21 o superior
+    echo 💡 Asegúrate de tener GraalVM JDK 21+ instalado y configurado en JAVA_HOME
     exit /b 1
 )
 
@@ -52,7 +53,7 @@ if errorlevel 1 (
 )
 
 REM Verificar que el JAR se creó correctamente
-if not exist "target\facturato-waller-spring-1.0.0.jar" (
+if not exist "target\facturato-waller-spring-1.1.0.jar" (
     echo ❌ Error: JAR no encontrado en target\
     exit /b 1
 )

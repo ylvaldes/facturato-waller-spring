@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.31.xsd">
+
+    <!-- Changeset para migrar columnas de VARCHAR a DATE para precisión de fechas -->
+    <changeSet id="10-migrate-fecha-to-date" author="ylvaldes">
+        <comment>Migrar columna fecha de VARCHAR a DATE para precisión de fechas</comment>
+        
+        <modifyDataType tableName="url_data"
+                       columnName="fecha"
+                       newDataType="DATE"/>
+        
+        <rollback>
+            <modifyDataType tableName="url_data"
+                           columnName="fecha"
+                           newDataType="VARCHAR(255)"/>
+        </rollback>
+    </changeSet>
+
+    <!-- Insertar registro de versión -->
+    <changeSet id="10-insert-app-version" author="ylvaldes">
+        <comment>Insertar registro inicial de versión 1.0.0</comment>
+        <insert tableName="app_version">
+            <column name="version" value="1.2.0"/>
+            <column name="rollback_from" value="1.1.0"/>
+            <column name="notes" value="Versión 1.2.0 - Migrar columnas fecha en la tabla  url_data de VARCHAR a DATE"/>
+        </insert>
+
+        <rollback>
+            <delete tableName="app_version">
+                <where>version = '1.2.0' AND notes = 'Versión 1.2.0 - Migrar columnas fecha en la tabla  url_data de VARCHAR a DATE'</where>
+            </delete>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>
+

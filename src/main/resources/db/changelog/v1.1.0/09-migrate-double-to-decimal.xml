@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.31.xsd">
+
+    <!-- Changeset para migrar columnas de DOUBLE a DECIMAL(19,2) para precisión monetaria -->
+    <changeSet id="09-migrate-importe-to-decimal" author="ylvaldes">
+        <comment>Migrar columna importe de DOUBLE a DECIMAL(19,2) para mayor precisión en valores monetarios</comment>
+        
+        <modifyDataType tableName="registro" 
+                       columnName="importe" 
+                       newDataType="decimal(19,2)"/>
+        
+        <rollback>
+            <modifyDataType tableName="registro" 
+                           columnName="importe" 
+                           newDataType="double precision"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="09-migrate-precio-unitario-to-decimal" author="ylvaldes">
+        <comment>Migrar columna precio_unitario de DOUBLE a DECIMAL(19,2) para mayor precisión en valores monetarios</comment>
+        
+        <modifyDataType tableName="registro" 
+                       columnName="precio_unitario" 
+                       newDataType="decimal(19,2)"/>
+        
+        <rollback>
+            <modifyDataType tableName="registro" 
+                           columnName="precio_unitario" 
+                           newDataType="double precision"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="09-migrate-precio-total-to-decimal" author="ylvaldes">
+        <comment>Migrar columna precio_total de DOUBLE a DECIMAL(19,2) para mayor precisión en valores monetarios</comment>
+        
+        <modifyDataType tableName="registro" 
+                       columnName="precio_total" 
+                       newDataType="decimal(19,2)"/>
+        
+        <rollback>
+            <modifyDataType tableName="registro" 
+                           columnName="precio_total" 
+                           newDataType="double precision"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="09-migrate-monto-total-to-decimal" author="ylvaldes">
+        <comment>Migrar columna monto_total de DOUBLE a DECIMAL(19,2) para mayor precisión en valores monetarios</comment>
+
+        <modifyDataType tableName="url_data"
+                        columnName="monto_total"
+                        newDataType="decimal(19,2)"/>
+
+        <rollback>
+            <modifyDataType tableName="url_data"
+                            columnName="monto_total"
+                            newDataType="double precision"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>
+

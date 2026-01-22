@@ -7,6 +7,9 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
+import java.time.LocalDate;
+
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
@@ -28,18 +31,18 @@ class JpaAuditingTest {
         urlDataDto.setTipoCFE("101");
         urlDataDto.setSerie("A");
         urlDataDto.setNumero("123456");
-        urlDataDto.setFecha("20250915");
+        urlDataDto.setFecha(LocalDate.parse("20250915"));
         urlDataDto.setCodigoSeguridad("ABC123");
-        urlDataDto.setMontoTotal(1000.0);
+        urlDataDto.setMontoTotal(new BigDecimal("1000.00"));
 
         // When: Creamos la entidad
         assertDoesNotThrow(() -> {
             Long id = urlDataService.create(urlDataDto);
-            
+
             // Then: El ID debe ser generado y no debe haber errores de NOT NULL constraint
             assertNotNull(id);
             assertTrue(id > 0);
-            
+
             // Verificar que la entidad se puede recuperar (lo que confirma que se guardó correctamente)
             UrlDataDto retrieved = urlDataService.get(id);
             assertNotNull(retrieved);
@@ -56,22 +59,22 @@ class JpaAuditingTest {
         urlDataDto.setTipoCFE("101");
         urlDataDto.setSerie("B");
         urlDataDto.setNumero("789012");
-        urlDataDto.setFecha("20250915");
+        urlDataDto.setFecha(LocalDate.parse("20250915"));
         urlDataDto.setCodigoSeguridad("XYZ789");
-        urlDataDto.setMontoTotal(2000.0);
+        urlDataDto.setMontoTotal(new BigDecimal("2000.00"));
 
         Long id = urlDataService.create(urlDataDto);
 
         // When: Actualizamos la entidad
-        urlDataDto.setMontoTotal(2500.0);
-        
+        urlDataDto.setMontoTotal(new BigDecimal("2500.00"));
+
         assertDoesNotThrow(() -> {
             urlDataService.update(id, urlDataDto);
-            
+
             // Then: La actualización debe ser exitosa
             UrlDataDto updated = urlDataService.get(id);
             assertNotNull(updated);
-            assertEquals(2500.0, updated.getMontoTotal());
+            assertEquals(new BigDecimal("2500.00"), updated.getMontoTotal());
         });
     }
 }

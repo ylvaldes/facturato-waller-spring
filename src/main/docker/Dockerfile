@@ -1,4 +1,4 @@
-FROM bellsoft/liberica-runtime-container:jre-17-stream-musl
+FROM bellsoft/liberica-runtime-container:jre-21-stream-musl
 # Quien lo mantiene
 LABEL maintainer="yasman05@gmail.com"
 ENV PORT "8080"

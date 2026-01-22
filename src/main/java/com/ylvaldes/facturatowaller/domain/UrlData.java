@@ -15,6 +15,8 @@ import org.springframework.data.annotation.CreatedDate;
 import org.springframework.data.annotation.LastModifiedDate;
 import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
+import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 
 
@@ -38,26 +40,26 @@ public class UrlData {
     )
     private Long id;
 
-    @Column(name = "tipo_cfe", nullable = false, length = 100)
+    @Column(name = "tipo_cfe", nullable = false, length = 3)
     private String tipoCFE;
 
-    @Column(nullable = false)
+    @Column(nullable = false, length = 2)
     private String serie;
 
-    @Column(nullable = false)
+    @Column(nullable = false, length = 10)
     private String numero;
 
     @Column(nullable = false)
-    private String fecha;
+    private LocalDate fecha;
 
-    @Column
+    @Column(nullable = false, length = 6)
     private String codigoSeguridad;
 
-    @Column(nullable = false)
-    private Double montoTotal;
+    @Column(nullable = false, precision = 15, scale = 2)
+    private BigDecimal montoTotal;
 
-    @OneToOne(mappedBy = "idUrlData", fetch = FetchType.LAZY)
-    private Url idUrl;
+    @OneToOne(mappedBy = "urlData", fetch = FetchType.LAZY)
+    private Url url;
 
     @CreatedDate
     @Column(nullable = false, updatable = false)

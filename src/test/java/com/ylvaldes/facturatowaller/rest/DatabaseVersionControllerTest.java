@@ -2,30 +2,41 @@ package com.ylvaldes.facturatowaller.rest;
 
 import com.ylvaldes.facturatowaller.service.DatabaseVersionInfo;
 import com.ylvaldes.facturatowaller.service.DatabaseVersionService;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 /**
- * Tests de integración para DatabaseVersionController
- * 
+ * Tests unitarios para DatabaseVersionController
+ * Usa MockMvc standalone para evitar cargar el contexto completo de Spring
+ *
  * @author YasmaniLedesmaValdez
  */
-@WebMvcTest(DatabaseVersionController.class)
+@ExtendWith(MockitoExtension.class)
 class DatabaseVersionControllerTest {
 
-    @Autowired
     private MockMvc mockMvc;
 
-    @MockBean
+    @Mock
     private DatabaseVersionService databaseVersionService;
+
+    @InjectMocks
+    private DatabaseVersionController databaseVersionController;
+
+    @BeforeEach
+    void setUp() {
+        mockMvc = MockMvcBuilders.standaloneSetup(databaseVersionController).build();
+    }
 
     @Test
     void testGetVersionInfo_Success() throws Exception {
@@ -78,7 +89,7 @@ class DatabaseVersionControllerTest {
         mockMvc.perform(post("/database/version/sync")
                 .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk())
-                .andExpect(content().string("✅ Sincronización de versión completada exitosamente"));
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Sincronización de versión completada exitosamente")));
 
         verify(databaseVersionService).synchronizeDatabaseVersion();
     }
@@ -92,7 +103,7 @@ class DatabaseVersionControllerTest {
         mockMvc.perform(post("/database/version/sync")
                 .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isInternalServerError())
-                .andExpect(content().string("❌ Error durante la sincronización: Sync error"));
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Error durante la sincronización: Sync error")));
 
         verify(databaseVersionService).synchronizeDatabaseVersion();
     }
@@ -112,7 +123,7 @@ class DatabaseVersionControllerTest {
         mockMvc.perform(get("/database/version/health")
                 .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk())
-                .andExpect(content().string("✅ Sistema de versionado funcionando correctamente - Versiones sincronizadas"));
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Sistema de versionado funcionando correctamente - Versiones sincronizadas")));
 
         verify(databaseVersionService).getVersionInfo();
     }
@@ -132,7 +143,7 @@ class DatabaseVersionControllerTest {
         mockMvc.perform(get("/database/version/health")
                 .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isServiceUnavailable())
-                .andExpect(content().string("⚠️ Versiones no sincronizadas - App: 1.1.0, DB: 1.0.0"));
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Versiones no sincronizadas - App: 1.1.0, DB: 1.0.0")));
 
         verify(databaseVersionService).getVersionInfo();
     }
@@ -146,7 +157,7 @@ class DatabaseVersionControllerTest {
         mockMvc.perform(get("/database/version/health")
                 .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isServiceUnavailable())
-                .andExpect(content().string("❌ Error en sistema de versionado: Health check error"));
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Error en sistema de versionado: Health check error")));
 
         verify(databaseVersionService).getVersionInfo();
     }

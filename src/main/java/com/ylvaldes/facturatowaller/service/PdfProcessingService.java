@@ -32,40 +32,36 @@ public class PdfProcessingService {
     private final UrlService urlService;
     private final MercadoService mercadoService;
     private final RegistroService registroService;
-    
+
     /**
      * Procesa una petición de PDF de forma síncrona
      */
     public ProcessingResultDto processPdf(PdfRequestDto request) {
-        log.info("Iniciando procesamiento de PDF - RUT: {}, Serie: {}, Número: {}", 
-                request.getRut(), request.getSerie(), request.getNumero());
-        
+        log.info("Iniciando procesamiento de PDF - RUT: {}, Serie: {}, Número: {}, Total: {}, Fecha: {}, CodigoSeguridad: {}",
+                request.getRut(), request.getSerie(), request.getNumero(), request.getTotal(), request.getFecha(), request.getCodigoSeguridad());
+
         try {
             // Obtener la estrategia adecuada por RUT
             MercadoProcessingStrategy strategy = strategyFactory.getStrategyByRut(request.getRut());
-            
+
             log.info("Usando estrategia de mercado: {}", strategy.getMercadoName());
-            
+
             // Procesar usando la estrategia
             ProcessingResultDto result = strategy.processComplete(request);
-            
+
             if (result.isSuccess()) {
-                log.info("Procesamiento exitoso para {} - PDF: {}, Excel: {}", 
+                log.info("Procesamiento exitoso para {} - PDF: {}, Excel: {}",
                         strategy.getMercadoName(), result.getPdfFileName(), result.getExcelFileName());
-            } else {
-                log.error("Error en procesamiento para {}: {}", 
-                        strategy.getMercadoName(), result.getErrorMessage());
-            }
-            
-            // Si el procesamiento fue exitoso, guardar registros en la base de datos
-            if (result.isSuccess()) {
                 try {
                     saveRegistrosToDatabase(request, result, strategy);
                     updateUrlStatus(request, Status.PROCESSED);
                 } catch (Exception e) {
                     log.error("Error guardando registros en base de datos: {}", e.getMessage(), e);
-                    // No fallar el procesamiento por error en guardado
                 }
+            } else {
+                log.error("Error en procesamiento para {}: {}",
+                        strategy.getMercadoName(), result.getErrorMessage());
+                updateUrlStatus(request, Status.PENDING);
             }
 
             return result;
@@ -79,19 +75,19 @@ public class PdfProcessingService {
             return createErrorResult(request, "Error inesperado: " + e.getMessage());
         }
     }
-    
+
     /**
      * Procesa una petición de PDF de forma asíncrona
      */
     @Async
     public CompletableFuture<ProcessingResultDto> processPdfAsync(PdfRequestDto request) {
         log.info("Iniciando procesamiento asíncrono de PDF - RUT: {}", request.getRut());
-        
+
         ProcessingResultDto result = processPdf(request);
-        
+
         return CompletableFuture.completedFuture(result);
     }
-    
+
     /**
      * Procesa múltiples peticiones de forma asíncrona
      */
@@ -100,8 +96,8 @@ public class PdfProcessingService {
         log.info("Iniciando procesamiento en lote de {} PDFs", requests.size());
 
         List<ProcessingResultDto> results = requests.stream()
-            .map(this::processPdf)
-            .toList();
+                .map(this::processPdf)
+                .toList();
 
         long successCount = results.stream().mapToLong(r -> r.isSuccess() ? 1 : 0).sum();
         log.info("Procesamiento en lote completado: {}/{} exitosos", successCount, results.size());
@@ -119,23 +115,23 @@ public class PdfProcessingService {
         try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
             // Crear futures para cada petición
             var futures = requests.stream()
-                .map(request -> CompletableFuture.supplyAsync(() -> {
-                    log.debug("Procesando PDF en virtual thread: RUT={}", request.getRut());
-                    return processPdf(request);
-                }, executor))
-                .toList();
+                    .map(request -> CompletableFuture.supplyAsync(() -> {
+                        log.debug("Procesando PDF en virtual thread: RUT={}", request.getRut());
+                        return processPdf(request);
+                    }, executor))
+                    .toList();
 
             // Esperar a que todas las tareas terminen y recopilar resultados
             List<ProcessingResultDto> results = futures.stream()
-                .map(future -> {
-                    try {
-                        return future.get();
-                    } catch (Exception e) {
-                        log.error("Error en procesamiento: {}", e.getMessage());
-                        return createErrorResult(null, "Error: " + e.getMessage());
-                    }
-                })
-                .toList();
+                    .map(future -> {
+                        try {
+                            return future.get();
+                        } catch (Exception e) {
+                            log.error("Error en procesamiento: {}", e.getMessage());
+                            return createErrorResult(null, "Error: " + e.getMessage());
+                        }
+                    })
+                    .toList();
 
             long successCount = results.stream().mapToLong(r -> r.isSuccess() ? 1 : 0).sum();
             log.info("Procesamiento con virtual threads completado: {}/{} exitosos", successCount, results.size());
@@ -145,11 +141,11 @@ public class PdfProcessingService {
         } catch (Exception e) {
             log.error("Error en procesamiento con virtual threads", e);
             return requests.stream()
-                .map(req -> createErrorResult(req, "Error en procesamiento: " + e.getMessage()))
-                .toList();
+                    .map(req -> createErrorResult(req, "Error en procesamiento: " + e.getMessage()))
+                    .toList();
         }
     }
-    
+
     /**
      * Procesa una petición usando un mercado específico
      */
@@ -163,7 +159,7 @@ public class PdfProcessingService {
             if (!strategy.canProcess(request.getRut())) {
                 log.warn("La estrategia {} no puede procesar el RUT {}", mercadoName, request.getRut());
                 return createErrorResult(request,
-                    String.format("El mercado %s no puede procesar el RUT %s", mercadoName, request.getRut()));
+                        String.format("El mercado %s no puede procesar el RUT %s", mercadoName, request.getRut()));
             }
 
             return strategy.processComplete(request);
@@ -186,7 +182,7 @@ public class PdfProcessingService {
 
         try {
             MercadoProcessingStrategy strategy = strategyFactory.getStrategyByRutWithPreference(
-                request.getRut(), preferredMercado);
+                    request.getRut(), preferredMercado);
 
             log.info("Usando estrategia de mercado: {}", strategy.getMercadoName());
 
@@ -211,21 +207,21 @@ public class PdfProcessingService {
             return createErrorResult(request, "Error inesperado: " + e.getMessage());
         }
     }
-    
+
     /**
      * Obtiene información sobre los mercados soportados
      */
     public List<String> getSupportedMercados() {
         return strategyFactory.getSupportedMercados();
     }
-    
+
     /**
      * Verifica si un RUT está soportado
      */
     public boolean isRutSupported(String rut) {
         return strategyFactory.isSupportedRut(rut);
     }
-    
+
     /**
      * Verifica si un mercado está soportado
      */
@@ -259,14 +255,14 @@ public class PdfProcessingService {
                     results.add(result);
 
                     if (result.isSuccess()) {
-                        log.info("PDF procesado exitosamente: {}-{}-{}",
+                        log.info("PDF procesado exitosamente: {}_{}_{}",
                                 request.getRut(), request.getSerie(), request.getNumero());
                     } else {
-                        log.error("Error procesando PDF {}-{}-{}: {}",
+                        log.error("Error procesando PDF {}_{}_{}: {}",
                                 request.getRut(), request.getSerie(), request.getNumero(), result.getErrorMessage());
                     }
                 } catch (Exception e) {
-                    log.error("Error inesperado procesando PDF {}-{}-{}: {}",
+                    log.error("Error inesperado procesando PDF {}_{}_{}: {}",
                             request.getRut(), request.getSerie(), request.getNumero(), e.getMessage());
 
                     ProcessingResultDto errorResult = createErrorResult(request,
@@ -367,12 +363,11 @@ public class PdfProcessingService {
     }
 
 
-
     /**
      * Guarda los registros procesados en la base de datos
      */
     private void saveRegistrosToDatabase(PdfRequestDto request, ProcessingResultDto result,
-                                       MercadoProcessingStrategy strategy) {
+                                         MercadoProcessingStrategy strategy) {
         try {
             // Obtener los productos procesados de la estrategia
             List<RegistroDto> registros = strategy.getProcessedRegistros();
@@ -415,8 +410,7 @@ public class PdfProcessingService {
      */
     private void updateUrlStatus(PdfRequestDto request, Status newStatus) {
         try {
-            String originalUrl = buildOriginalUrl(request);
-            var urlFull = urlService.getByUrl(originalUrl);
+            var urlFull = urlService.findByRutAndSerieAndNumero(Long.valueOf(request.getRut()), request.getSerie(), request.getNumero());
             urlService.changeStatus(urlFull.getId(), newStatus);
             log.info("Status de URL {} actualizado a: {}", urlFull.getId(), newStatus);
         } catch (NotFoundException e) {
@@ -447,13 +441,13 @@ public class PdfProcessingService {
      */
     private ProcessingResultDto createErrorResult(PdfRequestDto request, String errorMessage) {
         return ProcessingResultDto.builder()
-            .rut(request.getRut())
-            .serie(request.getSerie())
-            .numero(request.getNumero())
-            .total(request.getTotal())
-            .success(false)
-            .errorMessage(errorMessage)
-            .processedAt(LocalDateTime.now())
-            .build();
+                .rut(request.getRut())
+                .serie(request.getSerie())
+                .numero(request.getNumero())
+                .total(request.getTotal())
+                .success(false)
+                .errorMessage(errorMessage)
+                .processedAt(LocalDateTime.now())
+                .build();
     }
 }
