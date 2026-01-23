@@ -145,8 +145,8 @@ springdoc:
 
 telegramBot:
   name: "WalletInfo_bot"
-  token: "5439115677:AAG2hYDXtnXOa-R6Yg4xqamXdt-vPOoEHIM"
-  owner: "OwnerId"
+  token: ""
+  owner: ""
 ---
 # Perfil de desarrollo
 spring:
